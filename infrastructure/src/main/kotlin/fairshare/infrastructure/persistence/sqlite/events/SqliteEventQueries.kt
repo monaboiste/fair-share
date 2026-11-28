@@ -4,7 +4,7 @@ internal object SqliteEventQueries {
     // language=sqlite
     const val LOAD = """
         SELECT s.revision AS stream_revision, s.last_sequence,
-               e.event_id, e.stream_id, e.sequence, e.revision, e.recorded_at,
+               e.event_id, e.sequence, e.revision, e.recorded_at,
                e.event_type, e.event_version, e.payload
         FROM (SELECT :streamId AS stream_id) AS requested
         LEFT JOIN event_stream s ON s.stream_id = requested.stream_id

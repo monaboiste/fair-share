@@ -19,6 +19,7 @@ dependencies {
 
     implementation(libs.liquibase.gradle.plugin)
     implementation(libs.liquibase.core)
+    implementation(libs.protobuf.gradle.plugin)
 
     implementation(libs.spring.boot.gradle.plugin)
     implementation(libs.kotlin.spring.gradle.plugin)

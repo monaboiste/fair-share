@@ -23,7 +23,9 @@ class EventStreamTest : ExpectSpec() {
         }
 
         expect("stream identifiers reject malformed Unicode rather than aliasing another stream") {
-            shouldThrow<IllegalArgumentException> { StreamId("\uD800") }
+            for (value in listOf("\uD800", "\uD800a", "\uDC00")) {
+                shouldThrow<IllegalArgumentException> { StreamId(value) }
+            }
             StreamId("stream-🧾").value shouldBe "stream-🧾"
         }
 

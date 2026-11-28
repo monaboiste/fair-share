@@ -23,17 +23,27 @@ The backend is organized into five Gradle modules:
 
 Keep domain framework-independent and keep persistence and HTTP details out of the core. Application commands and
 queries have separate packages. The first Group slice deliberately allows `spring-tx` in application for explicit
-`TransactionTemplate` use. Commands reconstruct Group state from events and maintain a derived view in the same
-transaction as the event append. `GetGroup` reads through its own query port without replay. See
-[the Group views ADR](docs/adr/0004-synchronous-group-views-with-offline-rebuild.md) for the planned write, query and
-rebuild contracts. The current pre-Group event store is described below.
+`TransactionTemplate` use. `POST /groups` creates a named Group with an explicit Settlement currency. Follow the
+returned `Location` to read that Group with `GET`. Both operations are public. The Group ETag identifies a committed
+snapshot, not a credential. GET supports revalidation with `If-None-Match`.
 
 The SQLite event store uses Spring's named JDBC and transaction templates. It encodes each nonempty batch before
 starting a transaction, rejects ambient transactions, and reports success only after physical commit. Revisions count
 batches, with zero reserved for an expected missing stream; sequences count individual events within a stream. A
 revision mismatch or pre-commit failure rolls back the batch. A failed commit raises `UnknownCommitOutcomeException`
 even if rollback succeeds. The store never retries an append automatically. Loads read metadata and ordered events in
-one database snapshot, return `null` only for missing streams, and reject invalid history.
+one database snapshot, return `null` only for missing streams, and reject invalid history. Group creation derives the
+view before opening a write transaction. The SQLite event store encodes the batch as versioned Protobuf before executing
+the conditional append. The append and full view replacement participate in the same transaction, and the application
+reports success only after physical commit. Revisions count batches, with zero reserved for an expected missing stream;
+sequences count individual events within a stream. Revision mismatches and confirmed pre-commit failures leave the Group
+unchanged. A commit acknowledgement failure does not imply rollback. After a write returns `500` or loses its response,
+inspect current state before considering resubmission. Neither clients nor the backend should retry automatically.
+
+`GetGroup` reads the view and stream revision in a single SQLite statement without replay. A fresh read after success
+sees that commit or a later one on any instance using the same local file. Matching revisions do not validate event
+payloads. See [the Group views ADR](docs/adr/0004-synchronous-group-views-with-offline-rebuild.md) for the consistency
+contract and planned offline rebuild.
 
 The SQLite transaction manager requires unpooled physical connections. It closes them without restoring auto-commit:
 restoring it after a failed rollback could commit partial writes. Rollback failures are suppressed on the original write
@@ -72,7 +82,8 @@ sqlite3 "$database" 'PRAGMA journal_mode=WAL;'
 
 `databasePath` must be an absolute path to a local SQLite file. Check that `sqlite3` prints `wal` before starting the
 matching application version. Startup requires an explicit SQLite JDBC URL and fails if the file is missing or its
-schema version is incompatible. It does not create or migrate the database. To opt into rollback journaling, use
+schema version is incompatible. It does not create or migrate the database. The migration from schema v1 requires empty
+event tables; it does not convert legacy text payloads. To opt into rollback journaling, use
 `PRAGMA journal_mode=DELETE;` instead while all processes using the database are stopped.
 
 Each Git worktree has its own `.data/` directory. Run the migration above for a fresh database. To reuse event history
@@ -93,7 +104,14 @@ Do not pass connection settings, especially journal mode, as URL parameters.
 
 ```bash
 FAIRSHARE_PERSISTENCE_SQLITE_JDBCURL="jdbc:sqlite:$database" ./gradlew :bootstrap:bootRun
-curl http://localhost:8080/example
+```
+
+In another terminal, create a Group and follow the returned `Location`:
+
+```bash
+curl -i http://localhost:8080/groups \
+  -H 'Content-Type: application/json' \
+  -d '{"displayName":"Weekend trip","settlementCurrency":"PLN"}'
 ```
 
 ### Run in Docker Compose
@@ -104,7 +122,6 @@ Stop Compose before migrating or provisioning WAL for an existing deployment. Pr
 ```bash
 ./gradlew :bootstrap:bootJar
 docker compose up --build -d
-curl http://localhost:8080/example
 ```
 
 The application listens on port 8080. Compose bind-mounts the worktree's `.data/` directory at `/data`. No separate

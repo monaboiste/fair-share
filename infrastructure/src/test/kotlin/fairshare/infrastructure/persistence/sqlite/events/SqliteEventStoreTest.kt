@@ -3,18 +3,29 @@ package fairshare.infrastructure.persistence.sqlite.events
 import fairshare.application.commands.ports.AppendResult
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
-import fairshare.infrastructure.persistence.sqlite.config.SqliteConfiguration
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
+import org.springframework.jdbc.datasource.ConnectionHolder
+import org.springframework.jdbc.datasource.DataSourceUtils
 import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Instant
 
 class SqliteEventStoreTest :
     ExpectSpec({
         val streamId = StreamId("first-stream")
+
+        expect("creating the adapter rejects a JDBC template with no data source") {
+            val jdbc = NamedParameterJdbcTemplate(JdbcTemplate())
+
+            shouldThrow<IllegalArgumentException> { SqliteEventStore(jdbc, TestEventCodec()) }.message shouldBe
+                "SQLite event store requires a data source"
+        }
 
         expect("a nonexistent stream has no history") {
             val database = TestSqliteDatabase(tempdir().resolve("events.db"))
@@ -32,14 +43,14 @@ class SqliteEventStoreTest :
             val initialEvents = listOf(created.envelope(streamId, 1, 1), renamed.envelope(streamId, 2, 1))
 
             store.append(streamId, StreamRevision.INITIAL, listOf(created, renamed)) shouldBe
-                AppendResult.Committed(StreamRevision(1))
+                AppendResult.Appended(StreamRevision(1))
             val initial = store.load(streamId).shouldNotBeNull()
             initial.streamId shouldBe streamId
             initial.revision shouldBe StreamRevision(1)
             initial.events shouldBe initialEvents
 
             store.append(streamId, StreamRevision(1), listOf(renamedAgain)) shouldBe
-                AppendResult.Committed(StreamRevision(2))
+                AppendResult.Appended(StreamRevision(2))
             val updated = store.load(streamId).shouldNotBeNull()
             updated.streamId shouldBe streamId
             updated.revision shouldBe StreamRevision(2)
@@ -84,9 +95,9 @@ class SqliteEventStoreTest :
 
             store.append(streamId, StreamRevision.INITIAL, listOf(first))
             store.append(otherId, StreamRevision.INITIAL, listOf(other)) shouldBe
-                AppendResult.Committed(StreamRevision(1))
+                AppendResult.Appended(StreamRevision(1))
             store.append(streamId, StreamRevision(1), listOf(renamed)) shouldBe
-                AppendResult.Committed(StreamRevision(2))
+                AppendResult.Appended(StreamRevision(2))
 
             store.load(streamId).shouldNotBeNull().events shouldBe
                 listOf(first.envelope(streamId, 1, 1), renamed.envelope(streamId, 2, 2))
@@ -96,42 +107,134 @@ class SqliteEventStoreTest :
             }
         }
 
-        expect("append rejects an ambient transaction without joining it or committing independently") {
+        expect("append rejects a call without a transaction before opening a connection") {
             val database = TestSqliteDatabase(tempdir().resolve("events.db"))
-            val store = testEventStore(database.dataSource)
-            val created = pending(TestCreated("original"))
-            val transactions = SqliteConfiguration().run {
-                transactionTemplate(transactionManager(database.dataSource))
+            val resources = TestJdbcResources(database.dataSource)
+            val store = SqliteEventStore(NamedParameterJdbcTemplate(resources), TestEventCodec())
+            val batch = listOf(pending(TestCreated("original")))
+
+            shouldThrow<IllegalStateException> { store.append(streamId, StreamRevision.INITIAL, batch) }
+
+            resources.openedCount shouldBe 0
+            resources.statementCount shouldBe 0
+            testEventStore(database.newDataSource()).load(streamId) shouldBe null
+        }
+
+        expect("transaction synchronization without a physical transaction cannot authorize an append") {
+            val database = TestSqliteDatabase(tempdir().resolve("events.db"))
+            val resources = TestJdbcResources(database.dataSource)
+            val store = SqliteEventStore(NamedParameterJdbcTemplate(resources), TestEventCodec())
+            val batch = listOf(pending(TestCreated("original")))
+            val transactions = testTransactions(resources).apply {
+                propagationBehavior = TransactionDefinition.PROPAGATION_SUPPORTS
             }
 
-            transactions.executeWithoutResult { status ->
-                val failure = shouldThrow<IllegalStateException> {
-                    store.append(streamId, StreamRevision.INITIAL, listOf(created))
+            transactions.executeWithoutResult {
+                shouldThrow<IllegalStateException> { store.append(streamId, StreamRevision.INITIAL, batch) }
+                resources.openedCount shouldBe 0
+                resources.statementCount shouldBe 0
+            }
+
+            testEventStore(database.newDataSource()).load(streamId) shouldBe null
+        }
+
+        expect("a bound connection with auto-commit disabled cannot authorize an append without a Spring transaction") {
+            val database = TestSqliteDatabase(tempdir().resolve("events.db"))
+            val resources = TestJdbcResources(database.dataSource)
+            val store = SqliteEventStore(NamedParameterJdbcTemplate(resources), TestEventCodec())
+            val batch = listOf(pending(TestCreated("original")))
+
+            resources.connection.use { connection ->
+                connection.autoCommit = false
+                TransactionSynchronizationManager.bindResource(resources, ConnectionHolder(connection))
+                try {
+                    val failure = shouldThrow<IllegalStateException> {
+                        store.append(streamId, StreamRevision.INITIAL, batch)
+                    }
+                    failure.message shouldBe "SQLite writes require an active transaction"
+                    resources.statementCount shouldBe 0
+                } finally {
+                    TransactionSynchronizationManager.unbindResource(resources)
+                    connection.rollback()
                 }
-                failure.message shouldBe "SQLite event append does not support an ambient transaction"
-                store.load(streamId) shouldBe null
-                testEventStore(database.newDataSource()).load(streamId) shouldBe null
+            }
+
+            testEventStore(database.newDataSource()).load(streamId) shouldBe null
+        }
+
+        expect("a transaction on another data source cannot authorize an append even with a synchronized connection") {
+            val database = TestSqliteDatabase(tempdir().resolve("events.db"))
+            val resources = TestJdbcResources(database.dataSource)
+            val store = SqliteEventStore(NamedParameterJdbcTemplate(resources), TestEventCodec())
+            val batch = listOf(pending(TestCreated("original")))
+            val transactions = testTransactions(database.newDataSource())
+
+            transactions.executeWithoutResult {
+                shouldThrow<IllegalStateException> { store.append(streamId, StreamRevision.INITIAL, batch) }
+                resources.openedCount shouldBe 0
+
+                val connection = DataSourceUtils.getConnection(resources)
+                try {
+                    shouldThrow<IllegalStateException> { store.append(streamId, StreamRevision.INITIAL, batch) }
+                    resources.openedCount shouldBe 1
+                    resources.statementCount shouldBe 0
+                } finally {
+                    DataSourceUtils.releaseConnection(connection, resources)
+                }
+            }
+
+            testEventStore(database.newDataSource()).load(streamId) shouldBe null
+        }
+
+        expect("a read-only transaction on the matching data source cannot authorize an append") {
+            val database = TestSqliteDatabase(tempdir().resolve("events.db"))
+            val resources = TestJdbcResources(database.dataSource)
+            val store = SqliteEventStore(NamedParameterJdbcTemplate(resources), TestEventCodec())
+            val batch = listOf(pending(TestCreated("original")))
+            val transactions = testTransactions(resources).apply { isReadOnly = true }
+
+            transactions.executeWithoutResult {
+                shouldThrow<IllegalStateException> { store.append(streamId, StreamRevision.INITIAL, batch) }
+                resources.openedCount shouldBe 1
+                resources.statementCount shouldBe 0
+            }
+
+            testEventStore(database.newDataSource()).load(streamId) shouldBe null
+        }
+
+        expect("an appended revision is visible inside the caller's transaction but does not survive its rollback") {
+            val database = TestSqliteDatabase(tempdir().resolve("events.db"))
+            val store = SqliteEventStore(NamedParameterJdbcTemplate(database.dataSource), TestEventCodec())
+            val outside = testEventStore(database.newDataSource())
+            val created = pending(TestCreated("original"))
+
+            testTransactions(database.dataSource).executeWithoutResult { status ->
+                store.append(streamId, StreamRevision.INITIAL, listOf(created)) shouldBe
+                    AppendResult.Appended(StreamRevision(1))
+                store.load(streamId).shouldNotBeNull().events shouldBe listOf(created.envelope(streamId, 1, 1))
+                outside.load(streamId) shouldBe null
                 status.setRollbackOnly()
             }
 
-            store.load(streamId) shouldBe null
-            store.append(streamId, StreamRevision.INITIAL, listOf(created)) shouldBe
-                AppendResult.Committed(StreamRevision(1))
+            outside.load(streamId) shouldBe null
         }
 
-        expect("an append cannot write when the template does not start a physical transaction") {
+        expect("a mismatch neither changes history nor marks the caller's transaction for rollback") {
             val database = TestSqliteDatabase(tempdir().resolve("events.db"))
-            val store = testEventStore(database.dataSource) {
-                propagationBehavior = TransactionDefinition.PROPAGATION_SUPPORTS
-            }
+            val store = SqliteEventStore(NamedParameterJdbcTemplate(database.dataSource), TestEventCodec())
             val created = pending(TestCreated("original"))
+            testEventStore(database.dataSource).append(streamId, StreamRevision.INITIAL, listOf(created))
 
-            val failure = shouldThrow<IllegalStateException> {
-                store.append(streamId, StreamRevision.INITIAL, listOf(created))
+            testTransactions(database.dataSource).executeWithoutResult { status ->
+                store.append(streamId, StreamRevision(2), listOf(pending(TestRenamed("conflict")))) shouldBe
+                    AppendResult.RevisionMismatch
+                status.isRollbackOnly shouldBe false
+                store.load(streamId).shouldNotBeNull().apply {
+                    revision shouldBe StreamRevision(1)
+                    events shouldBe listOf(created.envelope(streamId, 1, 1))
+                }
+                status.setRollbackOnly()
             }
-
-            failure.message shouldBe "SQLite event append requires a new physical transaction"
-            testEventStore(database.newDataSource()).load(streamId) shouldBe null
         }
 
         expect("a new store instance can read and append to persisted history") {
@@ -147,7 +250,7 @@ class SqliteEventStoreTest :
                 events shouldBe listOf(created.envelope(streamId, 1, 1))
             }
             reopened.append(streamId, StreamRevision(1), listOf(renamed)) shouldBe
-                AppendResult.Committed(StreamRevision(2))
+                AppendResult.Appended(StreamRevision(2))
             testEventStore(database.newDataSource()).load(streamId).shouldNotBeNull().events shouldBe
                 listOf(created.envelope(streamId, 1, 1), renamed.envelope(streamId, 2, 2))
         }

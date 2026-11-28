@@ -41,7 +41,7 @@ class SqliteEventStoreConcurrencyTest :
                     listOf(pending(TestRenamed(name)), pending(TestRenamed("$name again")))
                 }
                 val nextRevision = expected.value + 1
-                val committed = AppendResult.Committed(StreamRevision(nextRevision))
+                val committed = AppendResult.Appended(StreamRevision(nextRevision))
                 val results = compete(database, streamId, expected, batches)
 
                 results.count { it == committed } shouldBe 1
@@ -76,7 +76,7 @@ class SqliteEventStoreConcurrencyTest :
                         val writing = async(Dispatchers.IO) {
                             writer.append(streamId, StreamRevision(1), listOf(appendedDuringRead))
                         }
-                        writing.await() shouldBe AppendResult.Committed(StreamRevision(2))
+                        writing.await() shouldBe AppendResult.Appended(StreamRevision(2))
                     } finally {
                         codec.resumeReading()
                     }

@@ -9,13 +9,14 @@ import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import org.springframework.jdbc.core.JdbcTemplate
 
 class SqliteEventStoreEncodingTest :
     ExpectSpec({
         val streamId = StreamId("encoded-stream")
         val missingStreamId = StreamId("missing-stream")
 
-        expect("empty batches never open a connection or create or advance a stream") {
+        expect("empty batches execute no append SQL and cannot create or advance a stream") {
             val database = TestSqliteDatabase(tempdir().resolve("events.db"))
             val created = pending(TestCreated("original"))
             testEventStore(database.dataSource).append(streamId, StreamRevision.INITIAL, listOf(created))
@@ -29,7 +30,7 @@ class SqliteEventStoreEncodingTest :
                 store.append(streamId, StreamRevision(1), emptyList())
             }
 
-            resources.openedCount shouldBe 0
+            resources.statementCount shouldBe 0
             val reopened = testEventStore(database.newDataSource())
             reopened.load(missingStreamId) shouldBe null
             reopened.load(streamId).shouldNotBeNull().apply {
@@ -38,7 +39,7 @@ class SqliteEventStoreEncodingTest :
             }
         }
 
-        expect("unencodable batches never open a connection or change history, even at a mismatched revision") {
+        expect("unencodable batches execute no append SQL or change history, even at a mismatched revision") {
             val database = TestSqliteDatabase(tempdir().resolve("events.db"))
             val created = pending(TestCreated("original"))
             testEventStore(database.dataSource).append(streamId, StreamRevision.INITIAL, listOf(created))
@@ -57,7 +58,7 @@ class SqliteEventStoreEncodingTest :
                 store.append(streamId, StreamRevision.INITIAL, batch)
             }
 
-            resources.openedCount shouldBe 0
+            resources.statementCount shouldBe 0
             val reopened = testEventStore(database.newDataSource())
             reopened.load(missingStreamId) shouldBe null
             reopened.load(streamId).shouldNotBeNull().apply {
@@ -72,24 +73,24 @@ class SqliteEventStoreEncodingTest :
             val delegate = TestEventCodec()
             val codec = object : EventCodec {
                 override fun encode(event: DomainEvent): EncodedEvent =
-                    delegate.encode(event).copy(version = Int.MAX_VALUE)
+                    delegate.encode(event).let { EncodedEvent(it.type, Int.MAX_VALUE, it.payload) }
 
                 override fun decode(event: EncodedEvent): DomainEvent {
                     event.version shouldBe Int.MAX_VALUE
-                    return delegate.decode(event.copy(version = 1))
+                    return delegate.decode(EncodedEvent(event.type, 1, event.payload))
                 }
             }
             val store = testEventStore(database.dataSource, codec)
 
             store.append(streamId, StreamRevision.INITIAL, listOf(created)) shouldBe
-                AppendResult.Committed(StreamRevision(1))
+                AppendResult.Appended(StreamRevision(1))
             store.load(streamId).shouldNotBeNull().events shouldBe listOf(created.envelope(streamId, 1, 1))
 
             database.executeSql("PRAGMA ignore_check_constraints = ON", "UPDATE event SET event_version = 2147483648")
             shouldThrow<InvalidEventHistoryException> { store.load(streamId) }
         }
 
-        expect("append encodes its batch snapshot in order exactly once before opening a connection") {
+        expect("append encodes its batch snapshot in order exactly once before executing the claim") {
             val database = TestSqliteDatabase(tempdir().resolve("events.db"))
             val resources = TestJdbcResources(database.dataSource)
             val created = pending(TestCreated("original"))
@@ -99,7 +100,7 @@ class SqliteEventStoreEncodingTest :
             val delegate = TestEventCodec()
             val codec = object : EventCodec by delegate {
                 override fun encode(event: DomainEvent): EncodedEvent {
-                    resources.openedCount shouldBe 0
+                    resources.statementCount shouldBe 0
                     batch.clear()
                     encoded += event
                     return delegate.encode(event)
@@ -107,9 +108,11 @@ class SqliteEventStoreEncodingTest :
             }
             val store = testEventStore(resources, codec)
 
-            store.append(streamId, StreamRevision.INITIAL, batch) shouldBe AppendResult.Committed(StreamRevision(1))
+            store.append(streamId, StreamRevision.INITIAL, batch) shouldBe AppendResult.Appended(StreamRevision(1))
             encoded shouldBe listOf(created.payload, renamed.payload)
             resources.openedCount shouldBe 1
+            val jdbc = JdbcTemplate(database.newDataSource())
+            jdbc.queryForList("SELECT DISTINCT typeof(payload) FROM event", String::class.java) shouldBe listOf("blob")
             testEventStore(database.newDataSource()).load(streamId)?.events shouldBe
                 listOf(created.envelope(streamId, 1, 1), renamed.envelope(streamId, 2, 1))
         }

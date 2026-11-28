@@ -1,12 +1,16 @@
 package fairshare.infrastructure.rest.error
 
+import fairshare.application.groups.GroupNotFoundException
 import fairshare.infrastructure.rest.error.model.FieldError
 import fairshare.infrastructure.rest.error.model.ProblemType
+import fairshare.infrastructure.rest.groups.InvalidGroupPathException
+import fairshare.infrastructure.rest.groups.model.InvalidGroupRequestException
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.MessageSource
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
+import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
@@ -82,6 +86,21 @@ internal class RestExceptionHandler(
         problem.setProperty("errors", errors)
 
         return handleExceptionInternal(ex, problem, headers, status, request)
+    }
+
+    @ExceptionHandler(GroupNotFoundException::class, InvalidGroupPathException::class)
+    fun handleGroupNotFound(ex: RuntimeException, request: WebRequest): ResponseEntity<Any>? {
+        val type = ProblemType.GROUP_NOT_FOUND
+        val headers = HttpHeaders().apply { setCacheControl(CacheControl.noCache().cachePrivate()) }
+        return handleExceptionInternal(ex, problem(type, request), headers, type.status, request)
+    }
+
+    @ExceptionHandler(InvalidGroupRequestException::class)
+    fun handleInvalidGroup(ex: InvalidGroupRequestException, request: WebRequest): ResponseEntity<Any>? {
+        val type = ProblemType.INVALID_GROUP
+        val problem = problem(type, request)
+        problem.setProperty("errors", listOf(fieldError(listOf(ex.field), ex.code, request)))
+        return handleExceptionInternal(ex, problem, HttpHeaders(), type.status, request)
     }
 
     @ExceptionHandler(Exception::class)

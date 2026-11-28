@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package fairshare.persistence.groups;
+
+option java_package = "fairshare.infrastructure.persistence.sqlite.events.protobuf";
+option java_multiple_files = true;
+option java_outer_classname = "GroupEventPayloads";
+
+// Released schemas are immutable. Add a new message and version for any contract change.
+message GroupCreatedV1 {
+  optional string display_name = 1;
+  optional string settlement_currency = 2;
+}
+
+message SettlementCurrencyChangedV1 {
+  optional string settlement_currency = 1;
+}

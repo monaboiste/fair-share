@@ -7,16 +7,15 @@ import fairshare.domain.events.StreamRevision
 /** Writes event batches with optimistic concurrency control. */
 public fun interface AppendEvents {
     /**
-     * Atomically records a nonempty batch at the expected stream revision.
+     * Records a nonempty batch at the expected stream revision in the caller's write transaction.
      *
      * **Implementation requirements:**
      *
-     * - Persist all events or none.
-     * - Preserve event order and metadata.
-     * - Advance the stream revision exactly once per batch.
-     * - Return [AppendResult.Committed] only after a durable commit.
-     * - Leave persisted state unchanged on revision mismatch.
-     * - Never automatically retry an append.
+     * - Require and participate in the caller's writable transaction on the same data source; do not commit it.
+     * - Preserve event order and metadata and advance the revision once per batch.
+     * - Return [AppendResult.Appended] provisionally; only the caller can confirm the enclosing commit.
+     * - Write nothing on revision mismatch.
+     * - Propagate technical failures and never retry.
      *
      * @throws IllegalArgumentException if [events] is empty.
      */

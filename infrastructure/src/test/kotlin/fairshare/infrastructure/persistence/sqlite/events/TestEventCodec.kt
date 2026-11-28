@@ -22,7 +22,7 @@ internal class TestEventCodec : EventCodec {
             is TestRenamed -> "test.renamed"
             else -> throw IllegalArgumentException("Unsupported test event: $event")
         }
-        return EncodedEvent(type, version = 1, payload = mapper.writeValueAsString(event))
+        return EncodedEvent(type, version = 1, payload = mapper.writeValueAsBytes(event))
     }
 
     override fun decode(event: EncodedEvent): DomainEvent {

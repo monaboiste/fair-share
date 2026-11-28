@@ -3,14 +3,44 @@ package fairshare.infrastructure.persistence.sqlite.events
 import fairshare.application.commands.ports.AppendResult
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
+import fairshare.domain.groups.GroupCreated
+import fairshare.domain.groups.GroupDisplayName
+import fairshare.domain.groups.SettlementCurrencyChanged
+import fairshare.domain.money.Currency
+import fairshare.domain.validation.InvalidInputException
+import fairshare.domain.validation.ValidationErrorCode
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.types.shouldBeInstanceOf
+import org.springframework.jdbc.core.JdbcTemplate
 
 class SqliteEventStoreInvalidHistoryTest :
     ExpectSpec({
         val streamId = StreamId("damaged-stream")
+
+        expect("an invalid recorded Group value identifies the failing row and retains only safe validation details") {
+            val database = TestSqliteDatabase(tempdir().resolve("events.db"))
+            val store = testEventStore(database.dataSource, GroupEventCodec)
+            val created = pending(GroupCreated(GroupDisplayName.of("crew"), Currency.of("EUR")))
+            val changed = pending(SettlementCurrencyChanged(Currency.of("CHF")))
+            store.append(streamId, StreamRevision.INITIAL, listOf(created, changed)) shouldBe
+                AppendResult.Appended(StreamRevision(1))
+            val secret = "private rejected currency"
+            val payload = byteArrayOf(0x0a, secret.length.toByte()) + secret.encodeToByteArray()
+            JdbcTemplate(database.dataSource).update("UPDATE event SET payload = ? WHERE sequence = 2", payload)
+
+            val failure = shouldThrow<InvalidEventHistoryException> { store.load(streamId) }
+
+            failure.message shouldBe "Invalid history for stream ${streamId.value}, sequence 2, " +
+                "event ${changed.eventId.value} (settlement-currency-changed v1)"
+            val validation = failure.cause.shouldBeInstanceOf<IllegalArgumentException>()
+            validation.cause.shouldBeInstanceOf<InvalidInputException>().code shouldBe
+                ValidationErrorCode.UNSUPPORTED_CURRENCY
+            failure.stackTraceToString() shouldNotContain secret
+        }
 
         val corruptions = mapOf(
             "unsupported event type" to listOf("UPDATE event SET event_type = 'test.unknown' WHERE sequence = 2"),
@@ -19,8 +49,8 @@ class SqliteEventStoreInvalidHistoryTest :
                 "PRAGMA ignore_check_constraints = ON",
                 "UPDATE event SET event_version = 4294967297 WHERE sequence = 2",
             ),
-            "malformed JSON payload" to listOf("UPDATE event SET payload = '{' WHERE sequence = 2"),
-            "JSON payload without a required field" to listOf("UPDATE event SET payload = '{}' WHERE sequence = 2"),
+            "malformed JSON payload" to listOf("UPDATE event SET payload = X'7B' WHERE sequence = 2"),
+            "JSON payload without a required field" to listOf("UPDATE event SET payload = X'7B7D' WHERE sequence = 2"),
             "invalid event UUID" to listOf("UPDATE event SET event_id = 'not-a-uuid' WHERE sequence = 2"),
             "noncanonical event UUID" to listOf("UPDATE event SET event_id = '1-1-1-1-1' WHERE sequence = 2"),
             "invalid recorded instant" to listOf("UPDATE event SET recorded_at = 'not-an-instant' WHERE sequence = 2"),
@@ -46,12 +76,12 @@ class SqliteEventStoreInvalidHistoryTest :
                     streamId,
                     StreamRevision.INITIAL,
                     listOf(pending(TestCreated("original")), pending(TestRenamed("second"))),
-                ) shouldBe AppendResult.Committed(StreamRevision(1))
+                ) shouldBe AppendResult.Appended(StreamRevision(1))
                 store.append(
                     streamId,
                     StreamRevision(1),
                     listOf(pending(TestRenamed("third")), pending(TestRenamed("fourth"))),
-                ) shouldBe AppendResult.Committed(StreamRevision(2))
+                ) shouldBe AppendResult.Appended(StreamRevision(2))
                 database.executeSql(*commands.toTypedArray())
 
                 shouldThrow<InvalidEventHistoryException> { store.load(streamId) }
