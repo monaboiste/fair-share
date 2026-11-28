@@ -29,6 +29,31 @@ internal class ProblemDocumentationController : ProblemDocumentationApi {
         ```
     """.trimIndent()
 
+    @GetMapping("/problems/group-not-found", produces = [MediaType.TEXT_MARKDOWN_VALUE])
+    // language=markdown
+    override fun groupNotFound(): String = """
+        # Group Not Found (404)
+
+        The requested Group does not exist or the supplied identifier cannot address a Group.
+
+        ## Resolution
+        Use the Group's returned `Location` or check that the Group identifier was copied verbatim.
+    """.trimIndent()
+
+    @GetMapping("/problems/invalid-group", produces = [MediaType.TEXT_MARKDOWN_VALUE])
+    // language=markdown
+    override fun invalidGroup(): String = """
+        # Invalid Group (422)
+
+        The request is structurally valid, but a Group input does not meet its requirements.
+
+        ## Resolution
+        Use the `errors` pointers and codes to correct the indicated fields before resubmitting:
+
+        * `error.validation.blank-display-name`: Supply a nonblank Group display name.
+        * `error.validation.unsupported-currency`: Supply a supported uppercase ISO 4217 Settlement currency.
+    """.trimIndent()
+
     @GetMapping("/problems/internal-error", produces = [MediaType.TEXT_MARKDOWN_VALUE])
     // language=markdown
     override fun internalError(): String = """
@@ -37,8 +62,10 @@ internal class ProblemDocumentationController : ProblemDocumentationApi {
         An unexpected error occurred on the server while processing the request.
 
         ## Resolution
-        * Refresh and inspect the current state of the resource before considering resubmission of a write operation
-          (`POST`, `PUT`, `PATCH`, `DELETE`).
+        * A `500` or lost response to a write does not guarantee rollback. Refresh and inspect the current state
+          of the resource before considering resubmission. Never automatically retry a write.
+        * If a Group creation response is lost before you receive its identifier, the API cannot confirm whether
+          that Group was created.
         * Safe/idempotent operations (`GET`) can be retried after a short delay.
 
         ## Example Response

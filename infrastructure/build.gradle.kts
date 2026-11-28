@@ -2,6 +2,7 @@ import fairshare.buildlogic.implementation
 
 plugins {
     id("fairshare.persistence.sqlite-migration-conventions")
+    id("fairshare.persistence.protobuf-conventions")
     id("fairshare.observability.logging-conventions")
     id("fairshare.spring.library-conventions")
     id("fairshare.quality.conventions")
@@ -11,7 +12,7 @@ plugins {
 group = "fairshare.infrastructure"
 
 dependencies {
-    implementation(project(":domain"))
+    api(project(":domain"))
     implementation(project(":application"))
 
     implementation("org.springframework.boot:spring-boot")
@@ -22,10 +23,15 @@ dependencies {
 
     implementation("org.springframework:spring-web")
     implementation("org.springframework:spring-webmvc")
+    compileOnly("jakarta.servlet:jakarta.servlet-api")
+    implementation("com.fasterxml.jackson.core:jackson-annotations")
     implementation("tools.jackson.core:jackson-core")
     implementation("tools.jackson.core:jackson-databind")
 
     implementation("org.xerial:sqlite-jdbc")
+    implementation(libs.protobuf.java)
+    implementation(libs.joda.money)
+    implementation("org.jspecify:jspecify")
 
     implementation("jakarta.validation:jakarta.validation-api")
 
@@ -37,7 +43,7 @@ dependencies {
     testImplementation("org.hamcrest:hamcrest")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core")
     testImplementation("tools.jackson.module:jackson-module-kotlin")
-    testImplementation("com.fasterxml.jackson.core:jackson-annotations")
+    testImplementation(libs.liquibase.core)
 
     testFixturesImplementation("org.xerial:sqlite-jdbc")
     testFixturesImplementation(libs.liquibase.core)

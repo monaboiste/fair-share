@@ -15,14 +15,22 @@ internal class TestJdbcResources(
     val allClosed: Boolean get() = pendingClose.isEmpty()
     var openedCount = 0
         private set
+    var statementCount = 0
+        private set
 
     override fun getConnection(): Connection {
         val connection = record(delegate.connection)
         openedCount++
         return object : Connection by connection {
-            override fun createStatement(): Statement = track(connection.createStatement())
+            override fun createStatement(): Statement {
+                statementCount++
+                return track(connection.createStatement())
+            }
 
-            override fun prepareStatement(sql: String): PreparedStatement = track(connection.prepareStatement(sql))
+            override fun prepareStatement(sql: String): PreparedStatement {
+                statementCount++
+                return track(connection.prepareStatement(sql))
+            }
 
             override fun close() {
                 release(connection)

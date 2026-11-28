@@ -2,12 +2,12 @@ package fairshare.application.commands.ports
 
 import fairshare.domain.events.StreamRevision
 
-/** Confirmed outcomes of an append attempt. Persistence failures are reported separately. */
+/** Outcomes of a conditional append inside an uncommitted transaction. */
 public sealed interface AppendResult {
-    /** The entire batch committed at [revision]. */
-    public data class Committed(public val revision: StreamRevision) : AppendResult {
+    /** The batch was written at [revision]; this does not acknowledge a commit. */
+    public data class Appended(public val revision: StreamRevision) : AppendResult {
         init {
-            require(revision != StreamRevision.INITIAL) { "Committed revision must be positive" }
+            require(revision != StreamRevision.INITIAL) { "Appended revision must be positive" }
         }
     }
 

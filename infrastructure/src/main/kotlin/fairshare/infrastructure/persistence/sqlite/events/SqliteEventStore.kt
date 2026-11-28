@@ -8,25 +8,19 @@ import fairshare.domain.events.EventStream
 import fairshare.domain.events.PendingEvent
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
-import fairshare.infrastructure.persistence.sqlite.UnknownCommitOutcomeException
+import fairshare.infrastructure.persistence.sqlite.requireWritableTransaction
 import org.springframework.jdbc.core.ResultSetExtractor
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
-import org.springframework.transaction.TransactionSystemException
-import org.springframework.transaction.support.TransactionSynchronizationManager
-import org.springframework.transaction.support.TransactionTemplate
 import java.sql.ResultSet
 import java.time.Instant
 
-/**
- * SQLite event persistence on unpooled connections. Each append owns its transaction and rejects
- * ambient transactions. Commit failures with uncertain durability throw [UnknownCommitOutcomeException].
- */
-internal class SqliteEventStore(
-    private val jdbc: NamedParameterJdbcTemplate,
-    private val transactions: TransactionTemplate,
-    private val eventCodec: EventCodec,
-) : LoadEvents,
+/** SQLite event persistence. Appends participate in the caller's writable transaction. */
+internal class SqliteEventStore(private val jdbc: NamedParameterJdbcTemplate, private val eventCodec: EventCodec) :
+    LoadEvents,
     AppendEvents {
+    private val dataSource = requireNotNull(jdbc.jdbcTemplate.dataSource) {
+        "SQLite event store requires a data source"
+    }
 
     override fun load(streamId: StreamId): EventStream? {
         val parameters = mapOf("streamId" to streamId.value)
@@ -44,28 +38,12 @@ internal class SqliteEventStore(
     ): AppendResult {
         val batch = events.toList()
         require(batch.isNotEmpty()) { "An event append must not be empty" }
-        check(!TransactionSynchronizationManager.isActualTransactionActive()) {
-            "SQLite event append does not support an ambient transaction"
-        }
+        requireWritableTransaction(dataSource)
         val encoded = batch.map { EncodedPendingEvent(it.eventId, it.recordedAt, eventCodec.encode(it.payload)) }
 
-        val revision = try {
-            transactions.execute { status ->
-                check(status.isNewTransaction) { "SQLite event append requires a new physical transaction" }
-                val position = claim(streamId, expectedRevision, encoded.size)
-                if (position == null) {
-                    status.setRollbackOnly()
-                } else {
-                    insertEvents(streamId, position, encoded)
-                }
-                position?.revision
-            }
-        } catch (rollback: TransactionSystemException) {
-            val original = rollback.applicationException ?: throw rollback
-            original.addSuppressed(rollback.cause ?: rollback)
-            throw original
-        }
-        return revision?.let(AppendResult::Committed) ?: AppendResult.RevisionMismatch
+        val position = claim(streamId, expectedRevision, encoded.size) ?: return AppendResult.RevisionMismatch
+        insertEvents(streamId, position, encoded)
+        return AppendResult.Appended(position.revision)
     }
 
     /**

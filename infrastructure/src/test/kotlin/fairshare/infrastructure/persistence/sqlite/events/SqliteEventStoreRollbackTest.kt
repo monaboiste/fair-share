@@ -41,7 +41,7 @@ class SqliteEventStoreRollbackTest :
             store.load(otherId) shouldBe null
             store.load(streamId).shouldNotBeNull().events shouldBe listOf(created.envelope(streamId, 1, 1))
             store.append(otherId, StreamRevision.INITIAL, listOf(other)) shouldBe
-                AppendResult.Committed(StreamRevision(1))
+                AppendResult.Appended(StreamRevision(1))
             store.load(otherId).shouldNotBeNull().events shouldBe listOf(other.envelope(otherId, 1, 1))
         }
 
@@ -82,7 +82,7 @@ class SqliteEventStoreRollbackTest :
                 }
                 database.executeSql("DROP TRIGGER reject_event")
                 store.append(streamId, StreamRevision(1), listOf(renamed, rejected)) shouldBe
-                    AppendResult.Committed(StreamRevision(2))
+                    AppendResult.Appended(StreamRevision(2))
                 store.load(streamId).shouldNotBeNull().events shouldBe listOf(
                     created.envelope(streamId, 1, 1),
                     renamed.envelope(streamId, 2, 2),
@@ -91,7 +91,7 @@ class SqliteEventStoreRollbackTest :
             }
         }
 
-        expect("a revision mismatch explicitly rolls back before closing its only connection") {
+        expect("the caller rolls back a revision mismatch before closing its only connection") {
             val database = TestSqliteDatabase(tempdir().resolve("events.db"))
             val probe = AppendConnectionProbe(database.dataSource)
             val store = testEventStore(probe)
@@ -314,7 +314,7 @@ class SqliteEventStoreRollbackTest :
                 events shouldBe listOf(created.envelope(streamId, 1, 1))
             }
             store.append(streamId, StreamRevision(1), listOf(renamed)) shouldBe
-                AppendResult.Committed(StreamRevision(2))
+                AppendResult.Appended(StreamRevision(2))
         }
     })
 

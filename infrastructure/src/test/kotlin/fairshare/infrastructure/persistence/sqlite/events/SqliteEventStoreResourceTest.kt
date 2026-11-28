@@ -23,7 +23,7 @@ class SqliteEventStoreResourceTest :
             val renamed = pending(TestRenamed("next"))
 
             store.append(streamId, StreamRevision.INITIAL, listOf(created, renamed)) shouldBe
-                AppendResult.Committed(StreamRevision(1))
+                AppendResult.Appended(StreamRevision(1))
             resources.openedCount shouldBe 1
             resources.allClosed shouldBe true
 
@@ -63,7 +63,7 @@ class SqliteEventStoreResourceTest :
             store.load(streamId)?.events shouldBe listOf(created.envelope(streamId, 1, 1))
             resources.allClosed shouldBe true
 
-            database.executeSql("UPDATE event SET payload = '{'")
+            database.executeSql("UPDATE event SET payload = X'7B'")
             shouldThrow<InvalidEventHistoryException> { store.load(streamId) }
             resources.allClosed shouldBe true
         }
@@ -79,7 +79,7 @@ class SqliteEventStoreResourceTest :
             val renamed = pending(TestRenamed("next"))
 
             store.append(streamId, StreamRevision.INITIAL, listOf(created, renamed)) shouldBe
-                AppendResult.Committed(StreamRevision(1))
+                AppendResult.Appended(StreamRevision(1))
 
             resources.openedCount shouldBe 1
             resources.allClosed shouldBe true

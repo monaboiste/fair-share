@@ -5,6 +5,9 @@ public enum class ValidationErrorCode(
     /** Stable error identifier. */
     public val id: String,
 ) {
+    /** A display name contains no non-whitespace characters. */
+    BLANK_DISPLAY_NAME("error.validation.blank-display-name"),
+
     /** Currency code is unknown, malformed, or has no defined minor units. */
     UNSUPPORTED_CURRENCY("error.validation.unsupported-currency"),
 

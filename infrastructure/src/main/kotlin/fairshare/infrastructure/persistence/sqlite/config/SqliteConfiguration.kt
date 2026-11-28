@@ -1,5 +1,8 @@
 package fairshare.infrastructure.persistence.sqlite.config
 
+import fairshare.infrastructure.persistence.sqlite.events.GroupEventCodec
+import fairshare.infrastructure.persistence.sqlite.events.SqliteEventStore
+import fairshare.infrastructure.persistence.sqlite.groups.SqliteGroupViews
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -12,7 +15,7 @@ import org.sqlite.SQLiteDataSource
 import org.sqlite.SQLiteOpenMode
 import javax.sql.DataSource
 
-private const val EXPECTED_SCHEMA_VERSION = 1
+private const val EXPECTED_SCHEMA_VERSION = 3
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(SqliteProperties::class)
@@ -29,9 +32,11 @@ internal class SqliteConfiguration {
         val dataSource = SQLiteDataSource(config).apply {
             url = properties.jdbcUrl
         }
-        val version = JdbcTemplate(dataSource).queryForObject("PRAGMA user_version", Int::class.javaObjectType)
-        check(EXPECTED_SCHEMA_VERSION == version) {
-            "Incompatible SQLite schema version: expected $EXPECTED_SCHEMA_VERSION, found $version"
+        JdbcTemplate(dataSource).queryForObject("PRAGMA user_version") { row, _ ->
+            val version = row.getInt(1)
+            check(version == EXPECTED_SCHEMA_VERSION) {
+                "Incompatible SQLite schema version: expected $EXPECTED_SCHEMA_VERSION, found $version"
+            }
         }
         return dataSource
     }
@@ -39,6 +44,12 @@ internal class SqliteConfiguration {
     @Bean
     fun namedParameterJdbcTemplate(dataSource: DataSource): NamedParameterJdbcTemplate =
         NamedParameterJdbcTemplate(dataSource)
+
+    @Bean
+    fun eventStore(jdbc: NamedParameterJdbcTemplate): SqliteEventStore = SqliteEventStore(jdbc, GroupEventCodec)
+
+    @Bean
+    fun groupViews(dataSource: DataSource): SqliteGroupViews = SqliteGroupViews(dataSource)
 
     @Bean
     fun transactionManager(dataSource: DataSource): DataSourceTransactionManager = SqliteTransactionManager(dataSource)

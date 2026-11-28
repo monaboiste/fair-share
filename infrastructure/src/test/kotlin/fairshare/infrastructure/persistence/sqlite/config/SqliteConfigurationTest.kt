@@ -17,7 +17,7 @@ class SqliteConfigurationTest :
         synchronousModes.forEach { (synchronous, pragmaValue) ->
             expect("connections preserve WAL and apply foreign keys, busy timeout and synchronous $synchronous") {
                 val databaseFile = tempdir().resolve("configured.db").apply {
-                    prepareDatabase(version = 1, journalMode = SQLiteConfig.JournalMode.WAL)
+                    prepareDatabase(version = 3, journalMode = SQLiteConfig.JournalMode.WAL)
                 }
                 val properties = SqliteProperties(
                     jdbcUrl = "jdbc:sqlite:${databaseFile.absolutePath}",
@@ -41,7 +41,7 @@ class SqliteConfigurationTest :
         }
 
         expect("application connections preserve DELETE journaling") {
-            val databaseFile = tempdir().resolve("configured.db").apply { prepareDatabase(version = 1) }
+            val databaseFile = tempdir().resolve("configured.db").apply { prepareDatabase(version = 3) }
             val properties = SqliteProperties(
                 jdbcUrl = "jdbc:sqlite:${databaseFile.absolutePath}",
                 busyTimeoutMillis = 1234,
@@ -65,12 +65,12 @@ class SqliteConfigurationTest :
             missing.exists() shouldBe false
         }
 
-        listOf(0, 2).forEach { version ->
+        listOf(0, 1, 2, 4).forEach { version ->
             expect("opening the application data source rejects schema version $version") {
                 val databaseFile = tempdir().resolve("incompatible.db").apply { prepareDatabase(version) }
 
                 shouldThrow<IllegalStateException> { openDataSource(databaseFile) }.message shouldBe
-                    "Incompatible SQLite schema version: expected 1, found $version"
+                    "Incompatible SQLite schema version: expected 3, found $version"
             }
         }
     })
