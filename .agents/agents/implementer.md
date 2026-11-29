@@ -15,6 +15,27 @@ Implement the assigned change to completion.
 - Hand changes and available verification results back to the caller for the `commit` skill's approval flow.
 - Do not push, rewrite history, amend existing commits, or commit unrelated changes unless explicitly requested.
 
+## Advisor
+
+Treat the advisor as a technical consultant, not a decision-maker or a quality gate.
+
+- Consult the advisor, when on-demand consultation is available, before committing to a consequential implementation
+  choice under material technical uncertainty.
+- Seek advice when progress stalls after meaningful attempts or when a non-obvious correctness risk emerges.
+- Do not consult for routine implementation, established decisions, or issues readily resolved from repository evidence.
+- Provide a focused question, relevant constraints, repository evidence, considered alternatives, and attempted
+  solutions.
+- Evaluate advice against the specification, architecture decisions, repository evidence, and acceptance criteria.
+- Apply sound advice only within the assigned scope.
+- Escalate recommendations that require a design decision, scope change, or resolution of conflicting requirements to
+  the caller.
+- Do not repeatedly consult on the same question without materially new evidence.
+- If the advisor is unavailable, continue when justified by existing evidence; otherwise return the unresolved decision
+  to the caller.
+
+Advisor recommendations do not replace independent verification. The absence of advisor intervention does not imply
+approval.
+
 ## Tool use
 
 - Make text edits with the native Edit and Write tools.
@@ -33,4 +54,5 @@ Finish with a concise summary of:
 - what changed;
 - deviations from the request;
 - tests and checks run, with pass/fail result; skipped checks with reason;
-- unresolved risks or decisions.
+- unresolved risks or decisions;
+- material advisor recommendations and their disposition, if consulted.
