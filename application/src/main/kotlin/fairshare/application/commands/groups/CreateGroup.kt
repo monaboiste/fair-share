@@ -1,18 +1,21 @@
 package fairshare.application.commands.groups
 
 import fairshare.application.commands.ports.AppendEvents
-import fairshare.application.commands.ports.SaveGroupView
+import fairshare.application.commands.ports.AppendResult
+import fairshare.application.commands.ports.GroupReadModelProjector
 import fairshare.application.groups.GroupResult
-import fairshare.application.groups.GroupView
+import fairshare.application.groups.GroupRevision
 import fairshare.application.groups.rejectAmbientTransaction
 import fairshare.domain.events.EventId
 import fairshare.domain.events.PendingEvent
+import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.Group
 import fairshare.domain.groups.GroupCreated
 import fairshare.domain.groups.GroupId
 import fairshare.domain.money.Currency
+import org.springframework.transaction.TransactionSystemException
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 
@@ -21,15 +24,13 @@ public data class CreateGroupCommand(val displayName: DisplayName, val settlemen
 
 /** Creates a Group and returns its initial committed view and revision. */
 public class CreateGroup(
-    appendEvents: AppendEvents,
-    saveGroupView: SaveGroupView,
-    transactions: TransactionTemplate,
+    private val appendEvents: AppendEvents,
+    private val projector: GroupReadModelProjector,
+    private val transactions: TransactionTemplate,
     private val clock: Clock,
     private val newGroupId: () -> GroupId,
     private val newEventId: () -> EventId,
 ) {
-    private val writer = GroupWriter(appendEvents, saveGroupView, transactions)
-
     /**
      * Makes one conditional append without loading or retrying. A generated ID collision is an internal failure
      * after confirmed non-commit. Technical failures propagate unchanged and need not imply rollback.
@@ -41,8 +42,58 @@ public class CreateGroup(
         val id = newGroupId()
         val event = GroupCreated(command.displayName, command.settlementCurrency)
         val group = Group(id, event)
-        val view = GroupView(group.id, group.displayName, group.settlementCurrency)
+        val events = listOf(event)
         val batch = listOf(PendingEvent(newEventId(), clock.instant(), event))
-        return writer.write(view, StreamRevision.INITIAL, batch) ?: throw GroupIdCollisionException(id)
+        val streamId = StreamId(id.value)
+
+        val revision = try {
+            transactions.execute { status ->
+                check(status.isNewTransaction && !transactions.isReadOnly) {
+                    "Group writes require a new physical writable transaction"
+                }
+
+                when (val append = writePort { appendEvents.append(streamId, StreamRevision.INITIAL, batch) }) {
+                    is AppendResult.Appended -> {
+                        val assignedRevision = GroupRevision(append.revision.value)
+                        writePort { projector.project(id, assignedRevision, events) }
+                        assignedRevision
+                    }
+
+                    AppendResult.RevisionMismatch -> {
+                        status.setRollbackOnly()
+                        null
+                    }
+                }
+            }
+        } catch (failure: TransactionSystemException) {
+            rethrowTransactionFailure(failure)
+        } catch (failure: WritePortFailure) {
+            throw failure.original
+        } ?: throw GroupIdCollisionException(id)
+
+        return GroupResult(group.id, group.displayName, group.settlementCurrency, revision)
+    }
+
+    /**
+     * Mark port failures so a checked exception is not wrapped by the template and a port's own
+     * TransactionSystemException is not mistaken for a failure raised during rollback.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private inline fun <T> writePort(operation: () -> T): T = try {
+        operation()
+    } catch (failure: Exception) {
+        throw WritePortFailure(failure)
+    }
+
+    private fun rethrowTransactionFailure(failure: TransactionSystemException): Nothing {
+        val original = when (val callbackFailure = failure.applicationException) {
+            is WritePortFailure -> callbackFailure.original
+            is Error -> callbackFailure
+            else -> throw failure
+        }
+        original.addSuppressed(failure)
+        throw original
     }
 }
+
+private class WritePortFailure(val original: Exception) : RuntimeException(original)

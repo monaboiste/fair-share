@@ -2,13 +2,9 @@ package fairshare.infrastructure.persistence.sqlite.groups
 
 internal object SqliteGroupQueries {
     // language=sqlite
-    const val SAVE = """
+    const val INSERT = """
         INSERT INTO group_view (group_id, revision, display_name, settlement_currency)
         VALUES (:groupId, :revision, :displayName, :settlementCurrency)
-        ON CONFLICT (group_id) DO UPDATE SET
-            revision = excluded.revision,
-            display_name = excluded.display_name,
-            settlement_currency = excluded.settlement_currency
     """
 
     // language=sqlite
