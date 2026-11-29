@@ -1,11 +1,11 @@
-package fairshare.acceptance
+package fairshare.acceptance.groups
 
+import fairshare.acceptance.client.CreateGroupRequest
+import fairshare.acceptance.client.FairShareApiClient
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
-import java.net.http.HttpClient
-import java.time.Duration
 
 class CreateGroupTest :
     BehaviorSpec({
