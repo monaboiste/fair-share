@@ -3,8 +3,7 @@ package fairshare.domain.groups
 import java.util.UUID
 
 /** Identifies a Group by its canonical UUID text. An ID is not a credential. */
-@JvmInline
-public value class GroupId(public val value: String) {
+public data class GroupId(public val value: String) {
     init {
         require(UUID.fromString(value).toString() == value) { "Group ID must be a canonical UUID" }
     }

@@ -10,6 +10,7 @@ import fairshare.infrastructure.rest.config.RestMvcTestConfiguration
 import io.kotest.core.extensions.ApplyExtension
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.extensions.spring.SpringExtension
+import io.kotest.matchers.types.shouldBeTypeOf
 import org.hamcrest.Matchers.containsString
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
@@ -25,6 +26,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import org.mockito.Mockito.`when` as whenever
 
 @WebMvcTest(
@@ -81,6 +83,7 @@ class GetGroupMvcTest : ExpectSpec() {
         expect("a malformed or noncanonical path identifier is not queried") {
             for (id in listOf("not-a-group", "1-2-3-4-5", GROUP_ID.uppercase())) {
                 mvc.perform(get("/groups/$id").header(HttpHeaders.IF_NONE_MATCH, "*"))
+                    .andExpect { it.resolvedException.shouldBeTypeOf<MethodArgumentTypeMismatchException>() }
                     .expectGroupNotFound()
             }
             verifyNoInteractions(getGroup)
