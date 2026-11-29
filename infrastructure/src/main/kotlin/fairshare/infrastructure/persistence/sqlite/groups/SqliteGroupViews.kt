@@ -1,10 +1,12 @@
 package fairshare.infrastructure.persistence.sqlite.groups
 
-import fairshare.application.commands.ports.SaveGroupView
+import fairshare.application.commands.ports.GroupReadModelProjector
 import fairshare.application.groups.GroupResult
 import fairshare.application.groups.GroupRevision
 import fairshare.application.queries.ports.LoadGroupView
 import fairshare.domain.groups.DisplayName
+import fairshare.domain.groups.GroupCreated
+import fairshare.domain.groups.GroupEvent
 import fairshare.domain.groups.GroupId
 import fairshare.domain.money.Currency
 import fairshare.infrastructure.persistence.sqlite.requireSqliteDataSource
@@ -14,19 +16,21 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.sql.ResultSet
 
 internal class SqliteGroupViews(private val jdbc: NamedParameterJdbcTemplate) :
-    SaveGroupView,
+    GroupReadModelProjector,
     LoadGroupView {
     private val dataSource = jdbc.requireSqliteDataSource()
 
-    override fun save(result: GroupResult) {
+    override fun project(groupId: GroupId, revision: GroupRevision, events: List<GroupEvent>) {
         requireWritableTransaction(dataSource)
+        val event = events.singleOrNull()
+        check(event is GroupCreated) { "Group projection requires a single GroupCreated event" }
         val parameters = mapOf(
-            "groupId" to result.groupId.value,
-            "revision" to result.revision.value,
-            "displayName" to result.displayName.value,
-            "settlementCurrency" to result.settlementCurrency.code,
+            "groupId" to groupId.value,
+            "revision" to revision.value,
+            "displayName" to event.displayName.value,
+            "settlementCurrency" to event.settlementCurrency.code,
         )
-        check(jdbc.update(SqliteGroupQueries.SAVE, parameters) == 1) { "Expected to replace exactly one Group view" }
+        check(jdbc.update(SqliteGroupQueries.INSERT, parameters) == 1) { "Expected to insert exactly one Group view" }
     }
 
     override fun load(groupId: GroupId): GroupResult? {

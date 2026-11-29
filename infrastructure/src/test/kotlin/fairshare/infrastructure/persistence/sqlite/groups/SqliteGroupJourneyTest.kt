@@ -4,7 +4,7 @@ import fairshare.application.commands.groups.CreateGroup
 import fairshare.application.commands.groups.CreateGroupCommand
 import fairshare.application.commands.ports.AppendEvents
 import fairshare.application.commands.ports.AppendResult
-import fairshare.application.commands.ports.SaveGroupView
+import fairshare.application.commands.ports.GroupReadModelProjector
 import fairshare.application.groups.GroupNotFoundException
 import fairshare.application.groups.GroupResult
 import fairshare.application.groups.GroupRevision
@@ -30,7 +30,11 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.matchers.types.shouldBeSameInstanceAs
+import org.springframework.dao.DataAccessException
+import org.sqlite.SQLiteErrorCode
+import org.sqlite.SQLiteException
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.ResultSet
@@ -83,7 +87,17 @@ class SqliteGroupJourneyTest :
                         readerSource.arm.set(true)
                         val reading = executor.submit<GroupResult> { reader.get(groupId) }
                         readerSource.snapshotStarted.awaitOrFail()
-                        writer.views.save(next)
+                        writer.jdbc.update(
+                            """
+                            UPDATE group_view SET settlement_currency = :currency, revision = :revision
+                            WHERE group_id = :groupId
+                            """.trimIndent(),
+                            mapOf(
+                                "currency" to eur.code,
+                                "revision" to next.revision.value,
+                                "groupId" to groupId.value,
+                            ),
+                        ) shouldBe 1
                         reading
                     }
                 } finally {
@@ -95,7 +109,7 @@ class SqliteGroupJourneyTest :
             }
         }
 
-        expect("competing creations commit only one Group and never retry or save the loser") {
+        expect("competing creations commit only one Group and never retry or project the loser") {
             val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
             val first = GroupBackend(database.dataSource)
             val second = GroupBackend(database.newDataSource())
@@ -105,11 +119,11 @@ class SqliteGroupJourneyTest :
                 val results = inputs.map { (backend, input) ->
                     executor.submit<GroupResult?> {
                         val appends = mutableListOf<AppendResult>()
-                        val saves = mutableListOf<GroupResult>()
+                        val projected = mutableListOf<List<GroupEvent>>()
                         val create = backend.create(
-                            save = SaveGroupView {
-                                saves += it
-                                backend.views.save(it)
+                            projector = GroupReadModelProjector { id, revision, events ->
+                                projected += events
+                                backend.views.project(id, revision, events)
                             },
                             append = AppendEvents { id, revision, events ->
                                 backend.events.append(id, revision, events).also { appends += it }
@@ -119,11 +133,12 @@ class SqliteGroupJourneyTest :
                         try {
                             create(input).also {
                                 appends shouldBe listOf(AppendResult.Appended(StreamRevision(1)))
-                                saves shouldBe listOf(it)
+                                projected shouldBe
+                                    listOf(listOf(GroupCreated(input.displayName, input.settlementCurrency)))
                             }
                         } catch (_: IllegalStateException) {
                             appends shouldBe listOf(AppendResult.RevisionMismatch)
-                            saves shouldBe emptyList()
+                            projected shouldBe emptyList()
                             null
                         }
                     }
@@ -136,14 +151,37 @@ class SqliteGroupJourneyTest :
             }
         }
 
-        expect("failure after view save rolls back both writes; a subsequent explicit request can create the Group") {
+        expect("a rejected creation leaves an existing stream and view unchanged") {
+            val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
+            val writer = GroupBackend(database.dataSource)
+            val reader = GroupBackend(database.newDataSource())
+            val existing = writer.create()(command)
+            val history = checkNotNull(reader.events.load(streamId))
+            val appends = mutableListOf<AppendResult>()
+            val create = writer.create(
+                projector = GroupReadModelProjector { _, _, _ -> throw AssertionError("must not project") },
+                append = AppendEvents { id, revision, events ->
+                    writer.events.append(id, revision, events).also { appends += it }
+                },
+            )
+
+            shouldThrow<IllegalStateException> { create(CreateGroupCommand(DisplayName("Other trip"), eur)) }
+
+            appends shouldBe listOf(AppendResult.RevisionMismatch)
+            val after = checkNotNull(reader.events.load(streamId))
+            after.revision shouldBe history.revision
+            after.events shouldBe history.events
+            reader.get(groupId) shouldBe existing
+        }
+
+        expect("failure after projection rolls back both writes; a subsequent explicit request can create the Group") {
             val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
             val backend = GroupBackend(database.dataSource)
             val reader = GroupBackend(database.newDataSource())
-            val failure = IllegalStateException("save failed after writing")
+            val failure = IllegalStateException("projection failed after writing")
             val failing = backend.create(
-                save = SaveGroupView {
-                    backend.views.save(it)
+                projector = GroupReadModelProjector { id, revision, events ->
+                    backend.views.project(id, revision, events)
                     throw failure
                 },
             )
@@ -166,6 +204,27 @@ class SqliteGroupJourneyTest :
             backend.events.load(streamId) shouldBe null
         }
 
+        expect("a duplicate creation projection fails rather than overwriting a view") {
+            val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
+            val backend = GroupBackend(database.dataSource)
+            val reader = GroupBackend(database.newDataSource())
+            database.executeSql(
+                """
+                CREATE TRIGGER duplicate_view AFTER INSERT ON event_stream
+                BEGIN
+                    INSERT INTO group_view (group_id, revision, display_name, settlement_currency)
+                    VALUES (NEW.stream_id, NEW.revision, 'Unexpected view', 'EUR');
+                END
+                """.trimIndent(),
+            )
+
+            val failure = shouldThrow<DataAccessException> { backend.create()(command) }
+            failure.mostSpecificCause.shouldBeInstanceOf<SQLiteException>().resultCode shouldBe
+                SQLiteErrorCode.SQLITE_CONSTRAINT_PRIMARYKEY
+            shouldThrow<GroupNotFoundException> { reader.get(groupId) }
+            reader.events.load(streamId) shouldBe null
+        }
+
         expect("lost acknowledgement reports uncertainty without retry even when the Group committed") {
             val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
             val lostAck = LostCommitAcknowledgement(database.dataSource)
@@ -182,18 +241,40 @@ class SqliteGroupJourneyTest :
             val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
             val backend = GroupBackend(database.dataSource)
             val other = GroupBackend(database.newDataSource())
-            shouldThrow<IllegalStateException> { backend.views.save(initialResult) }
+            shouldThrow<IllegalStateException> {
+                backend.views.project(groupId, initialResult.revision, creationEvents)
+            }
             other.transactions.executeWithoutResult {
-                shouldThrow<IllegalStateException> { backend.views.save(initialResult) }
+                shouldThrow<IllegalStateException> {
+                    backend.views.project(groupId, initialResult.revision, creationEvents)
+                }
                 shouldThrow<IllegalStateException> { backend.views.load(groupId) }
                 shouldThrow<IllegalStateException> { backend.get(groupId) }
                 shouldThrow<IllegalStateException> { backend.create()(command) }
             }
             backend.transactions.isReadOnly = true
             backend.transactions.executeWithoutResult {
-                shouldThrow<IllegalStateException> { backend.views.save(initialResult) }
+                shouldThrow<IllegalStateException> {
+                    backend.views.project(groupId, initialResult.revision, creationEvents)
+                }
             }
             shouldThrow<IllegalStateException> { backend.create()(command) }
+        }
+
+        expect("unsupported event batches are rejected without projecting any events") {
+            val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
+            val backend = GroupBackend(database.dataSource)
+            val currencyChange = SettlementCurrencyChanged(eur)
+            backend.transactions.executeWithoutResult {
+                backend.events.append(streamId, StreamRevision.INITIAL, creationEvents.map(::pending))
+                listOf(emptyList(), listOf(currencyChange), creationEvents + currencyChange).forEach { events ->
+                    shouldThrow<IllegalStateException> {
+                        backend.views.project(groupId, initialResult.revision, events)
+                    }
+                }
+                backend.views.project(groupId, initialResult.revision, creationEvents)
+            }
+            backend.get(groupId) shouldBe initialResult
         }
 
         expect("missing counterparts and unequal revisions are consistency failures, not absence") {
@@ -205,8 +286,9 @@ class SqliteGroupJourneyTest :
             shouldThrow<IllegalStateException> { backend.get(groupId) }
 
             backend.transactions.executeWithoutResult {
-                backend.views.save(initialResult.copy(revision = GroupRevision(2)))
+                backend.views.project(groupId, initialResult.revision, creationEvents)
             }
+            database.executeSql("UPDATE group_view SET revision = 2")
             shouldThrow<IllegalStateException> { backend.get(groupId) }
 
             database.executeSql("PRAGMA foreign_keys = OFF", "DELETE FROM event", "DELETE FROM event_stream")
@@ -240,19 +322,20 @@ private val name = DisplayName("  Weekend trip  ")
 private val pln = Currency.of("PLN")
 private val eur = Currency.of("EUR")
 private val command = CreateGroupCommand(name, pln)
+private val creationEvents = listOf(GroupCreated(name, pln))
 private val initialResult = GroupResult(groupId, name, pln, GroupRevision(1))
 
 private class GroupBackend(dataSource: DataSource) {
     private val config = SqliteConfiguration()
-    private val jdbc = config.namedParameterJdbcTemplate(dataSource)
+    val jdbc = config.namedParameterJdbcTemplate(dataSource)
     val transactions = config.transactionTemplate(config.transactionManager(dataSource))
     val events = SqliteEventStore(jdbc, GroupEventCodec)
     val views = SqliteGroupViews(jdbc)
     val get = GetGroup(views)
 
-    fun create(save: SaveGroupView = views, append: AppendEvents = events) = CreateGroup(
+    fun create(projector: GroupReadModelProjector = views, append: AppendEvents = events) = CreateGroup(
         append,
-        save,
+        projector,
         transactions,
         Clock.fixed(instant, ZoneOffset.UTC),
         { groupId },

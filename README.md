@@ -33,13 +33,13 @@ scanning. Each MVC slice selects only its controller and mocks only its use case
 requests with both argument conversion and body validation or precondition failures to verify the operation's specified
 error precedence.
 
-Group creation derives the candidate view before opening a write transaction. The SQLite event store encodes the batch
-as versioned Protobuf before the conditional append. The append and full view replacement use the same transaction, and
-the application reports success only after physical commit. Revisions count batches, with zero reserved for an expected
-missing stream; sequences count individual events within a stream. Revision mismatches and confirmed pre-commit failures
-leave the Group unchanged. A failed commit raises `UnknownCommitOutcomeException` and does not imply rollback. After a
-write returns `500` or loses its response, inspect current state before considering resubmission. Neither clients nor
-the backend should retry automatically.
+Group creation derives the candidate aggregate state before opening a write transaction. The SQLite event store encodes
+the batch as versioned Protobuf before the conditional append. In the same transaction, the command projects the
+appended Group facts at the assigned revision. It constructs its result from the candidate state only after physical
+commit. Revisions count batches, with zero reserved for an expected missing stream; sequences count individual events
+within a stream. Revision mismatches and confirmed pre-commit failures leave the Group unchanged. A failed commit raises
+`UnknownCommitOutcomeException` and does not imply rollback. After a write returns `500` or loses its response, inspect
+current state before considering resubmission. Neither clients nor the backend should retry automatically.
 
 Event history loads read metadata and ordered events in one snapshot, return `null` only for missing streams, and reject
 invalid history.

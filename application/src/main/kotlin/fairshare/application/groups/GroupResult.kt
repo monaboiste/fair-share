@@ -12,8 +12,6 @@ public data class GroupResult(
     val revision: GroupRevision,
 )
 
-internal data class GroupView(val groupId: GroupId, val displayName: DisplayName, val settlementCurrency: Currency)
-
 /** The strictly positive revision of an existing Group. */
 @JvmInline
 public value class GroupRevision(public val value: Long) {
