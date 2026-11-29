@@ -4,16 +4,20 @@ import fairshare.application.commands.groups.CreateGroup
 import fairshare.application.commands.groups.CreateGroupCommand
 import fairshare.application.queries.groups.GetGroup
 import fairshare.domain.groups.DisplayName
+import fairshare.infrastructure.rest.config.RestMvcTestConfiguration
 import io.kotest.core.extensions.ApplyExtension
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.extensions.spring.SpringExtension
+import io.kotest.matchers.shouldBe
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.beans.factory.getBeansWithAnnotation
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.context.ApplicationContext
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
+import org.springframework.test.context.ContextConfiguration
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
@@ -21,17 +25,21 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.web.bind.annotation.RestController
 import java.util.Locale
 import org.mockito.Mockito.`when` as whenever
 
-@SpringBootTest(
-    classes = [GroupMvcTestConfiguration::class],
+@WebMvcTest(
+    controllers = [GroupController::class],
     properties = ["fair-share.rest.problem-origin=https://docs.example.org"],
 )
-@AutoConfigureMockMvc
+@ContextConfiguration(classes = [RestMvcTestConfiguration::class, GroupController::class])
 @ApplyExtension(SpringExtension::class)
 @MockitoBean(types = [CreateGroup::class, GetGroup::class])
 class CreateGroupMvcTest : ExpectSpec() {
+    @Autowired
+    private lateinit var context: ApplicationContext
+
     @Autowired
     private lateinit var mvc: MockMvc
 
@@ -39,6 +47,7 @@ class CreateGroupMvcTest : ExpectSpec() {
     private lateinit var createGroup: CreateGroup
 
     init {
+
         expect("creation maps the validated command and returns its committed snapshot and Location") {
             val command = CreateGroupCommand(snapshot.displayName, snapshot.settlementCurrency)
             whenever(createGroup(command)).thenReturn(snapshot)
