@@ -51,9 +51,6 @@ The supported deployment uses local, file-backed SQLite with `synchronous=FULL` 
 starting the application. In WAL mode, the writable database directory must accommodate the adjacent `-wal` and `-shm`
 files. Application connections do not set journal mode.
 
-The example endpoint is a temporary REST-only example: `GET /example` returns `{"message":"test"}`. Bootstrap wires the
-SQLite event store and the Group event codec but does not initialize the database schema.
-
 ### Triage mutation failures
 
 After a PIT run, list surviving and uncovered mutations from the existing reports:
