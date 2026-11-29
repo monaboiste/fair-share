@@ -2,8 +2,8 @@ package fairshare.infrastructure.persistence.sqlite.events
 
 import com.google.protobuf.InvalidProtocolBufferException
 import fairshare.domain.events.DomainEvent
+import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupCreated
-import fairshare.domain.groups.GroupDisplayName
 import fairshare.domain.groups.SettlementCurrencyChanged
 import fairshare.domain.money.Currency
 import fairshare.domain.validation.InvalidInputException
@@ -48,8 +48,7 @@ internal object GroupEventCodec : EventCodec {
     }
 
     private fun redactedValidationCause(failure: InvalidInputException): InvalidInputException =
-        // Validation messages and nested causes can contain the raw rejected input.
-        InvalidInputException(failure.code, failure.code.id).also { it.stackTrace = failure.stackTrace }
+        InvalidInputException(failure.code, failure.code.id)
 
     private fun encodeCreation(event: GroupCreated): EncodedEvent {
         val displayName = event.displayName.value
@@ -71,7 +70,7 @@ internal object GroupEventCodec : EventCodec {
             payload.settlementCurrency,
             "group-created v1 Settlement currency",
         )
-        return GroupCreated(GroupDisplayName.of(displayName), Currency.of(settlementCurrency))
+        return GroupCreated(DisplayName(displayName), Currency.of(settlementCurrency))
     }
 
     private fun decodeCurrencyChange(bytes: ByteArray): SettlementCurrencyChanged {

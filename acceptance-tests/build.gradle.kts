@@ -8,7 +8,9 @@ group = "fairshare.acceptance"
 
 dependencies {
     testImplementation(platform(libs.spring.boot.bom))
+    testImplementation("tools.jackson.core:jackson-core")
     testImplementation("tools.jackson.core:jackson-databind")
+    testImplementation("tools.jackson.module:jackson-module-kotlin")
 }
 
 tasks.test {

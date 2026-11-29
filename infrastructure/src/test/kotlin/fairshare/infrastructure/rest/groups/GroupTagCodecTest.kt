@@ -9,7 +9,7 @@ import java.util.Base64
 class GroupTagCodecTest :
     ExpectSpec({
         val canonicalId = "12345678-9abc-def0-1234-56789abcdef0"
-        val groupId = checkNotNull(GroupId.parse(canonicalId))
+        val groupId = GroupId(canonicalId)
         val encodedId = base64Url(canonicalId)
 
         expect("each Group and positive revision round-trip through one stable strong tag") {
@@ -21,6 +21,13 @@ class GroupTagCodecTest :
                 decoded.groupId shouldBe groupId
                 decoded.revision.value shouldBe revision.value
             }
+        }
+
+        expect("different Groups never share a tag for the same revision") {
+            val otherGroup = GroupId("12345678-9abc-def0-1234-56789abcdef1")
+            val revision = GroupRevision(1)
+
+            (GroupTagCodec.encode(groupId, revision) == GroupTagCodec.encode(otherGroup, revision)) shouldBe false
         }
 
         expect("only one standalone strong supported Group tag is recognized") {

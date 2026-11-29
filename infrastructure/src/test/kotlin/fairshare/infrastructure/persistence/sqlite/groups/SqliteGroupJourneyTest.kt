@@ -2,23 +2,24 @@ package fairshare.infrastructure.persistence.sqlite.groups
 
 import fairshare.application.commands.groups.CreateGroup
 import fairshare.application.commands.groups.CreateGroupCommand
+import fairshare.application.commands.ports.AppendEvents
 import fairshare.application.commands.ports.AppendResult
 import fairshare.application.commands.ports.SaveGroupView
 import fairshare.application.groups.GroupNotFoundException
 import fairshare.application.groups.GroupResult
 import fairshare.application.groups.GroupRevision
-import fairshare.application.groups.GroupView
 import fairshare.application.queries.groups.GetGroup
 import fairshare.domain.events.EventId
 import fairshare.domain.events.PendingEvent
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
+import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupCreated
-import fairshare.domain.groups.GroupDisplayName
 import fairshare.domain.groups.GroupEvent
 import fairshare.domain.groups.GroupId
 import fairshare.domain.groups.SettlementCurrencyChanged
 import fairshare.domain.money.Currency
+import fairshare.domain.validation.InvalidInputException
 import fairshare.infrastructure.persistence.sqlite.UnknownCommitOutcomeException
 import fairshare.infrastructure.persistence.sqlite.config.SqliteConfiguration
 import fairshare.infrastructure.persistence.sqlite.events.GroupEventCodec
@@ -37,7 +38,6 @@ import java.sql.SQLException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
-import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -70,7 +70,7 @@ class SqliteGroupJourneyTest :
             val old = writer.create()(command)
             reader.get(groupId) shouldBe old
             val before = readerSource.queries.get()
-            val next = GroupResult(old.view.copy(settlementCurrency = eur), GroupRevision(2))
+            val next = old.copy(settlementCurrency = eur, revision = GroupRevision(2))
 
             Executors.newSingleThreadExecutor().use { executor ->
                 val read = try {
@@ -99,15 +99,31 @@ class SqliteGroupJourneyTest :
             val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
             val first = GroupBackend(database.dataSource)
             val second = GroupBackend(database.newDataSource())
-            val inputs = listOf(first to command, second to CreateGroupCommand(GroupDisplayName.of("Other trip"), eur))
+            val inputs = listOf(first to command, second to CreateGroupCommand(DisplayName("Other trip"), eur))
             val start = CountDownLatch(1)
             Executors.newFixedThreadPool(inputs.size).use { executor ->
                 val results = inputs.map { (backend, input) ->
                     executor.submit<GroupResult?> {
+                        val appends = mutableListOf<AppendResult>()
+                        val saves = mutableListOf<GroupResult>()
+                        val create = backend.create(
+                            save = SaveGroupView {
+                                saves += it
+                                backend.views.save(it)
+                            },
+                            append = AppendEvents { id, revision, events ->
+                                backend.events.append(id, revision, events).also { appends += it }
+                            },
+                        )
                         start.awaitOrFail()
                         try {
-                            backend.create()(input)
+                            create(input).also {
+                                appends shouldBe listOf(AppendResult.Appended(StreamRevision(1)))
+                                saves shouldBe listOf(it)
+                            }
                         } catch (_: IllegalStateException) {
+                            appends shouldBe listOf(AppendResult.RevisionMismatch)
+                            saves shouldBe emptyList()
                             null
                         }
                     }
@@ -116,7 +132,7 @@ class SqliteGroupJourneyTest :
                 val winner = results.mapNotNull { it.get(10, TimeUnit.SECONDS) }.single()
                 first.get(groupId) shouldBe winner
                 first.events.load(streamId)?.events?.single()?.payload shouldBe
-                    GroupCreated(winner.view.displayName, winner.view.settlementCurrency)
+                    GroupCreated(winner.displayName, winner.settlementCurrency)
             }
         }
 
@@ -197,6 +213,15 @@ class SqliteGroupJourneyTest :
             shouldThrow<IllegalStateException> { backend.get(groupId) }
         }
 
+        expect("matching revisions do not conceal invalid persisted view values") {
+            val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
+            val backend = GroupBackend(database.dataSource)
+            backend.create()(command)
+            database.executeSql("UPDATE group_view SET settlement_currency = 'unsupported'")
+
+            shouldThrow<InvalidInputException> { backend.get(groupId) }
+        }
+
         expect("matching revisions do not cause GetGroup to decode invalid event payloads") {
             val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
             val backend = GroupBackend(database.dataSource)
@@ -208,25 +233,25 @@ class SqliteGroupJourneyTest :
         }
     })
 
-private val groupId = GroupId(UUID(0, 43))
-private val streamId = StreamId(groupId.value.toString())
+private val groupId = GroupId("00000000-0000-0000-0000-00000000002b")
+private val streamId = StreamId(groupId.value)
 private val instant = Instant.parse("2026-06-02T00:15:00Z")
-private val name = GroupDisplayName.of("  Weekend trip  ")
+private val name = DisplayName("  Weekend trip  ")
 private val pln = Currency.of("PLN")
 private val eur = Currency.of("EUR")
 private val command = CreateGroupCommand(name, pln)
-private val initialResult = GroupResult(GroupView(groupId, name, pln), GroupRevision(1))
+private val initialResult = GroupResult(groupId, name, pln, GroupRevision(1))
 
 private class GroupBackend(dataSource: DataSource) {
     private val config = SqliteConfiguration()
     private val jdbc = config.namedParameterJdbcTemplate(dataSource)
     val transactions = config.transactionTemplate(config.transactionManager(dataSource))
     val events = SqliteEventStore(jdbc, GroupEventCodec)
-    val views = SqliteGroupViews(dataSource)
+    val views = SqliteGroupViews(jdbc)
     val get = GetGroup(views)
 
-    fun create(save: SaveGroupView = views) = CreateGroup(
-        events,
+    fun create(save: SaveGroupView = views, append: AppendEvents = events) = CreateGroup(
+        append,
         save,
         transactions,
         Clock.fixed(instant, ZoneOffset.UTC),

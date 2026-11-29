@@ -1,18 +1,16 @@
-package fairshare.application.groups
+package fairshare.application.commands.groups
 
-import fairshare.application.commands.groups.CreateGroup
-import fairshare.application.commands.groups.CreateGroupCommand
-import fairshare.application.commands.groups.GroupIdCollisionException
 import fairshare.application.commands.ports.AppendEvents
 import fairshare.application.commands.ports.AppendResult
 import fairshare.application.commands.ports.SaveGroupView
-import fairshare.application.queries.groups.GetGroup
+import fairshare.application.groups.GroupResult
+import fairshare.application.groups.GroupRevision
 import fairshare.domain.events.EventId
 import fairshare.domain.events.PendingEvent
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
+import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupCreated
-import fairshare.domain.groups.GroupDisplayName
 import fairshare.domain.groups.GroupId
 import fairshare.domain.money.Currency
 import io.kotest.assertions.throwables.shouldThrow
@@ -32,11 +30,11 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
 
-class GroupUseCasesTest :
+class CreateGroupTest :
     ExpectSpec({
         expect("creation appends the initial fact once and returns its candidate at the assigned revision") {
             val tx = RecordingTransactionManager()
-            val expected = GroupResult(view, GroupRevision(7))
+            val expected = GroupResult(groupId, name, currency, GroupRevision(7))
             var idCalls = 0
             var eventIdCalls = 0
             var clockReads = 0
@@ -54,7 +52,7 @@ class GroupUseCasesTest :
             var saved: GroupResult? = null
             val create = CreateGroup(
                 AppendEvents { stream, revision, events ->
-                    stream shouldBe StreamId(groupId.value.toString())
+                    stream shouldBe StreamId(groupId.value)
                     revision shouldBe StreamRevision.INITIAL
                     events shouldBe listOf(PendingEvent(eventId, clock.instant(), GroupCreated(name, currency)))
                     tx.operations += "append"
@@ -81,7 +79,7 @@ class GroupUseCasesTest :
             val created = create(command)
             created shouldBe expected
             created.revision.value shouldBe 7L
-            created.view.displayName.value shouldBe "Weekend trip"
+            created.displayName.value shouldBe "Weekend trip"
             saved shouldBe expected
             idCalls shouldBe 1
             eventIdCalls shouldBe 1
@@ -92,16 +90,34 @@ class GroupUseCasesTest :
         expect("a generated ID collision rolls back without saving or trying another ID") {
             val tx = RecordingTransactionManager()
             var attempts = 0
-            val create = creator(
-                tx,
+            var generated = 0
+            val create = CreateGroup(
                 AppendEvents { _, _, _ ->
                     ++attempts
                     AppendResult.RevisionMismatch
                 },
+                SaveGroupView { error("must not save") },
+                TransactionTemplate(tx),
+                clock,
+                {
+                    ++generated
+                    groupId
+                },
+                { eventId },
             )
 
             shouldThrow<GroupIdCollisionException> { create(command) }.groupId shouldBe groupId
             attempts shouldBe 1
+            generated shouldBe 1
+            tx.operations shouldBe listOf("begin", "rollback")
+        }
+
+        expect("an append failure rolls back without saving and propagates the original port failure") {
+            val tx = RecordingTransactionManager()
+            val failure = IllegalStateException("append failed")
+            val create = creator(tx, AppendEvents { _, _, _ -> throw failure })
+
+            shouldThrow<IllegalStateException> { create(command) } shouldBeSameInstanceAs failure
             tx.operations shouldBe listOf("begin", "rollback")
         }
 
@@ -111,6 +127,17 @@ class GroupUseCasesTest :
             val create = creator(tx, appended, SaveGroupView { throw failure })
 
             shouldThrow<IllegalStateException> { create(command) } shouldBeSameInstanceAs failure
+            tx.operations shouldBe listOf("begin", "rollback")
+        }
+
+        expect("a port's own transaction failure is not confused with a failure during rollback") {
+            val tx = RecordingTransactionManager()
+            val failure = TransactionSystemException("append failed").apply {
+                initApplicationException(IllegalStateException("nested port diagnostic"))
+            }
+            val create = creator(tx, AppendEvents { _, _, _ -> throw failure })
+
+            shouldThrow<TransactionSystemException> { create(command) } shouldBeSameInstanceAs failure
             tx.operations shouldBe listOf("begin", "rollback")
         }
 
@@ -156,32 +183,19 @@ class GroupUseCasesTest :
             tx.operations shouldBe listOf("begin", "commit")
         }
 
-        expect("a query returns only the complete view at its revision or signals absence") {
-            val result = GroupResult(view, GroupRevision(17))
-            var reads = 0
-            val get = GetGroup {
-                it shouldBe groupId
-                ++reads
-                result
-            }
-            get(groupId) shouldBeSameInstanceAs result
-            reads shouldBe 1
-            shouldThrow<GroupNotFoundException> { GetGroup { null }(groupId) }.groupId shouldBe groupId
-        }
-
-        expect("query failures propagate unchanged and are not treated as absence") {
-            val failure = IllegalStateException("inconsistent Group view")
-            shouldThrow<IllegalStateException> { GetGroup { throw failure }(groupId) } shouldBeSameInstanceAs failure
-        }
-
-        expect("command and query entry points reject ambient transactions before invoking ports") {
+        expect("creation rejects an ambient transaction before generating metadata or appending") {
             val tx = RecordingTransactionManager()
-            val create = creator(tx, AppendEvents { _, _, _ -> error("must not append") })
-            val get = GetGroup { GroupResult(view, GroupRevision(1)) }
+            val create = CreateGroup(
+                AppendEvents { _, _, _ -> throw AssertionError("must not append") },
+                SaveGroupView { error("must not save") },
+                TransactionTemplate(tx),
+                clock,
+                { throw AssertionError("must not generate a Group ID") },
+                { throw AssertionError("must not generate an event ID") },
+            )
 
             TransactionTemplate(tx).executeWithoutResult {
                 shouldThrow<IllegalStateException> { create(command) }
-                shouldThrow<IllegalStateException> { get(groupId) }
             }
             tx.operations shouldBe listOf("begin", "commit")
         }
@@ -207,13 +221,12 @@ class GroupUseCasesTest :
         }
     })
 
-private val groupId = GroupId(UUID(0, 1))
+private val groupId = GroupId("00000000-0000-0000-0000-000000000001")
 private val eventId = EventId(UUID(0, 2))
 private val clock = Clock.fixed(Instant.parse("2026-06-02T00:15:00Z"), ZoneOffset.UTC)
-private val name = GroupDisplayName.of("Weekend trip")
+private val name = DisplayName("Weekend trip")
 private val currency = Currency.of("PLN")
 private val command = CreateGroupCommand(name, currency)
-private val view = GroupView(groupId, name, currency)
 private val appended = AppendEvents { _, _, _ -> AppendResult.Appended(StreamRevision(1)) }
 
 private fun creator(

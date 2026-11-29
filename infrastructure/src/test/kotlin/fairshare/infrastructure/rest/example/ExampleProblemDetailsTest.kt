@@ -167,6 +167,23 @@ class ExampleProblemDetailsTest : ExpectSpec() {
                 .andExpect(content().string(containsString("inspect the current state")))
                 .andExpect(content().string(containsString("Safe/idempotent operations")))
         }
+
+        expect("Group problem documentation describes caller errors and cautions against retrying failed writes") {
+            mvc.perform(get("/problems/group-not-found"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_MARKDOWN_VALUE))
+                .andExpect(content().string(containsString("Group Not Found (404)")))
+
+            mvc.perform(get("/problems/invalid-group"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_MARKDOWN_VALUE))
+                .andExpect(content().string(containsString("Invalid Group (422)")))
+
+            mvc.perform(get("/problems/internal-error"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("does not guarantee rollback")))
+                .andExpect(content().string(containsString("Never automatically retry a write")))
+        }
     }
 
     private fun invalidRequest(body: String): ResultActions = mvc.perform(

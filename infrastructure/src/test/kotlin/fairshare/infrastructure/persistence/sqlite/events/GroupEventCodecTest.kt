@@ -2,8 +2,8 @@ package fairshare.infrastructure.persistence.sqlite.events
 
 import com.google.protobuf.InvalidProtocolBufferException
 import fairshare.domain.events.DomainEvent
+import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupCreated
-import fairshare.domain.groups.GroupDisplayName
 import fairshare.domain.groups.SettlementCurrencyChanged
 import fairshare.domain.money.Currency
 import fairshare.domain.validation.InvalidInputException
@@ -16,7 +16,7 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 
 class GroupEventCodecTest :
     ExpectSpec({
-        val created = GroupCreated(GroupDisplayName.of("  Café crew ☕  "), Currency.of("EUR"))
+        val created = GroupCreated(DisplayName("  Café crew ☕  "), Currency.of("EUR"))
         val changed = SettlementCurrencyChanged(Currency.of("CHF"))
 
         expect("group-created v1 retains the accepted display name and Settlement currency from historical bytes") {
@@ -39,12 +39,12 @@ class GroupEventCodecTest :
         }
 
         expect("a display name containing a supplementary Unicode character round-trips unchanged") {
-            val event = GroupCreated(GroupDisplayName.of("  🚀 crew  "), Currency.of("EUR"))
+            val event = GroupCreated(DisplayName("  🚀 crew  "), Currency.of("EUR"))
             GroupEventCodec.decode(GroupEventCodec.encode(event)) shouldBe event
         }
 
         expect("encoding refuses an unpaired UTF-16 surrogate instead of changing the display name") {
-            val event = GroupCreated(GroupDisplayName.of("crew \uD800"), Currency.of("EUR"))
+            val event = GroupCreated(DisplayName("crew \uD800"), Currency.of("EUR"))
             shouldThrow<IllegalArgumentException> { GroupEventCodec.encode(event) }
         }
 
@@ -103,14 +103,13 @@ class GroupEventCodecTest :
             }
         }
 
-        expect("an invalid currency preserves the validation reason and origin but not the rejected input") {
+        expect("an invalid currency preserves its validation reason without exposing the rejected input") {
             val secret = "not-a-currency"
             val bytes = byteArrayOf(0x0a, secret.length.toByte()) + secret.encodeToByteArray()
             val failure = decodeFailure("settlement-currency-changed", bytes)
             val cause = failure.cause.shouldBeInstanceOf<InvalidInputException>()
 
             cause.code shouldBe ValidationErrorCode.UNSUPPORTED_CURRENCY
-            cause.stackTrace.first().className shouldBe Currency.Companion::class.java.name
             cause.cause shouldBe null
             failure.stackTraceToString() shouldNotContain secret
         }

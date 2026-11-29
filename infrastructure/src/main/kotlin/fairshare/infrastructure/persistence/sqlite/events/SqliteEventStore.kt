@@ -8,6 +8,7 @@ import fairshare.domain.events.EventStream
 import fairshare.domain.events.PendingEvent
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
+import fairshare.infrastructure.persistence.sqlite.requireSqliteDataSource
 import fairshare.infrastructure.persistence.sqlite.requireWritableTransaction
 import org.springframework.jdbc.core.ResultSetExtractor
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
@@ -18,9 +19,7 @@ import java.time.Instant
 internal class SqliteEventStore(private val jdbc: NamedParameterJdbcTemplate, private val eventCodec: EventCodec) :
     LoadEvents,
     AppendEvents {
-    private val dataSource = requireNotNull(jdbc.jdbcTemplate.dataSource) {
-        "SQLite event store requires a data source"
-    }
+    private val dataSource = jdbc.requireSqliteDataSource()
 
     override fun load(streamId: StreamId): EventStream? {
         val parameters = mapOf("streamId" to streamId.value)

@@ -23,15 +23,14 @@ internal object GroupTagCodec {
         if (groupId == null || revision == null) null else GroupTag(groupId, GroupRevision(revision))
     }
 
-    private fun encodeGroupId(groupId: GroupId): String = base64.encode("${groupId.value}".encodeToByteArray())
+    private fun encodeGroupId(groupId: GroupId): String = base64.encode(groupId.value.encodeToByteArray())
 
     private fun decodeGroupId(encodedId: String): GroupId? {
-        val bytes = try {
-            base64.decode(encodedId)
+        val groupId = try {
+            GroupId(base64.decode(encodedId).decodeToString())
         } catch (_: IllegalArgumentException) {
             return null
         }
-        return GroupId.parse(bytes.decodeToString())
-            ?.takeIf { encodeGroupId(it) == encodedId }
+        return groupId.takeIf { encodeGroupId(it) == encodedId }
     }
 }

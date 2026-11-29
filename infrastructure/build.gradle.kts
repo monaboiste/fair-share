@@ -12,8 +12,8 @@ plugins {
 group = "fairshare.infrastructure"
 
 dependencies {
-    api(project(":domain"))
     implementation(project(":application"))
+    implementation(project(":domain"))
 
     implementation("org.springframework.boot:spring-boot")
     implementation("org.springframework:spring-beans")
@@ -31,7 +31,7 @@ dependencies {
     implementation("org.xerial:sqlite-jdbc")
     implementation(libs.protobuf.java)
     implementation(libs.joda.money)
-    implementation("org.jspecify:jspecify")
+    compileOnly("org.jspecify:jspecify")
 
     implementation("jakarta.validation:jakarta.validation-api")
 
@@ -41,6 +41,7 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.hamcrest:hamcrest")
+    testImplementation("org.mockito:mockito-core")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core")
     testImplementation("tools.jackson.module:jackson-module-kotlin")
     testImplementation(libs.liquibase.core)
