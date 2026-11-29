@@ -1,4 +1,4 @@
-package fairshare.acceptance
+package fairshare.acceptance.client
 
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.json.JsonMapper
