@@ -1,6 +1,5 @@
 package fairshare.infrastructure.rest.groups
 
-import fairshare.application.commands.groups.CreateGroup
 import fairshare.application.groups.GroupNotFoundException
 import fairshare.application.groups.GroupRevision
 import fairshare.application.queries.groups.GetGroup
@@ -29,17 +28,16 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.mockito.Mockito.`when` as whenever
 
 @WebMvcTest(
-    controllers = [GroupController::class],
+    controllers = [GetGroupController::class],
     properties = ["fair-share.rest.problem-origin=https://docs.example.org"],
 )
-@ContextConfiguration(classes = [RestMvcTestConfiguration::class, GroupController::class])
+@ContextConfiguration(classes = [RestMvcTestConfiguration::class, GetGroupController::class])
 @ApplyExtension(SpringExtension::class)
-@MockitoBean(types = [CreateGroup::class, GetGroup::class])
 class GetGroupMvcTest : ExpectSpec() {
     @Autowired
     private lateinit var mvc: MockMvc
 
-    @Autowired
+    @MockitoBean
     private lateinit var getGroup: GetGroup
 
     init {

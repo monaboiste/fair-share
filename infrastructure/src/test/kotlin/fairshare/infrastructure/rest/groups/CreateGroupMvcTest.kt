@@ -2,19 +2,15 @@ package fairshare.infrastructure.rest.groups
 
 import fairshare.application.commands.groups.CreateGroup
 import fairshare.application.commands.groups.CreateGroupCommand
-import fairshare.application.queries.groups.GetGroup
 import fairshare.domain.groups.DisplayName
 import fairshare.infrastructure.rest.config.RestMvcTestConfiguration
 import io.kotest.core.extensions.ApplyExtension
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.extensions.spring.SpringExtension
-import io.kotest.matchers.shouldBe
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.beans.factory.getBeansWithAnnotation
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
-import org.springframework.context.ApplicationContext
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.test.context.ContextConfiguration
@@ -25,25 +21,20 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import org.springframework.web.bind.annotation.RestController
 import java.util.Locale
 import org.mockito.Mockito.`when` as whenever
 
 @WebMvcTest(
-    controllers = [GroupController::class],
+    controllers = [CreateGroupController::class],
     properties = ["fair-share.rest.problem-origin=https://docs.example.org"],
 )
-@ContextConfiguration(classes = [RestMvcTestConfiguration::class, GroupController::class])
+@ContextConfiguration(classes = [RestMvcTestConfiguration::class, CreateGroupController::class])
 @ApplyExtension(SpringExtension::class)
-@MockitoBean(types = [CreateGroup::class, GetGroup::class])
 class CreateGroupMvcTest : ExpectSpec() {
-    @Autowired
-    private lateinit var context: ApplicationContext
-
     @Autowired
     private lateinit var mvc: MockMvc
 
-    @Autowired
+    @MockitoBean
     private lateinit var createGroup: CreateGroup
 
     init {
