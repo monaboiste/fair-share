@@ -27,11 +27,11 @@ queries have separate packages. The first Group slice deliberately allows `sprin
 returned `Location` to read that Group with `GET`. Both operations are public. The Group ETag identifies a committed
 snapshot, not a credential. GET supports revalidation with `If-None-Match`.
 
-Give each REST operation its own controller and API interface. Declare the HTTP mapping on the interface and inject
-only that operation's application use case into its controller. Discover controllers through REST package component
-scanning. Each MVC slice selects only its controller and mocks only its use case. For new mutation endpoints, test
-requests with both argument conversion and body validation or precondition failures to verify the operation's specified
-error precedence.
+Give each REST operation its own controller and API interface. Declare the HTTP mapping on the interface and inject only
+that operation's application use case into its controller. Discover controllers through REST package component scanning.
+Each MVC slice selects only its controller and mocks only its use case. For new mutation endpoints, test requests with
+both argument conversion and body validation or precondition failures to verify the operation's specified error
+precedence.
 
 Group creation derives the candidate aggregate state before opening a write transaction. The SQLite event store encodes
 the batch as versioned Protobuf before the conditional append. In the same transaction, the command projects the
