@@ -127,7 +127,7 @@ database container is needed.
 Start the application first (locally or with Docker Compose), then run:
 
 ```bash
-./gradlew :acceptance-tests:test -Pacceptance
+./gradlew :acceptance-tests:acceptanceTest
 ```
 
 Set `FAIR_SHARE_BASE_URL` to test a different running instance. The tests do not start or stop the application, build an
