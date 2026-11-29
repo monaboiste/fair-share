@@ -18,49 +18,57 @@ internal class GroupWriter(
     private val transactions: TransactionTemplate,
 ) {
     fun write(view: GroupView, expectedRevision: StreamRevision, events: List<PendingEvent>): GroupResult? {
-        val streamId = StreamId(view.groupId.value.toString())
+        val streamId = StreamId(view.groupId.value)
         return try {
             transactions.execute { status ->
                 check(status.isNewTransaction && !transactions.isReadOnly) {
                     "Group writes require a new physical writable transaction"
                 }
-                val written = appendAndSave(streamId, expectedRevision, events, view)
-                if (written == null) status.setRollbackOnly()
-                written
+
+                when (val append = writePort { appendEvents.append(streamId, expectedRevision, events) }) {
+                    is AppendResult.Appended -> {
+                        val result = GroupResult(
+                            view.groupId,
+                            view.displayName,
+                            view.settlementCurrency,
+                            GroupRevision(append.revision.value),
+                        )
+                        writePort { saveGroupView.save(result) }
+                        result
+                    }
+
+                    AppendResult.RevisionMismatch -> {
+                        status.setRollbackOnly()
+                        null
+                    }
+                }
             }
         } catch (failure: TransactionSystemException) {
-            throw writeFailure(failure)
-        } catch (failure: CheckedWriteFailure) {
+            throw originalWithRollbackFailure(failure)
+        } catch (failure: WritePortFailure) {
             throw failure.original
         }
     }
 
-    private fun writeFailure(failure: TransactionSystemException): Throwable {
-        val original = failure.applicationException ?: return failure
-        val portFailure = (original as? CheckedWriteFailure)?.original ?: original
-        return portFailure.also { it.addSuppressed(failure) }
+    /**
+     * Mark port failures so a checked exception is not wrapped by the template and a port's own
+     * TransactionSystemException is not mistaken for a failure raised during rollback.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private inline fun <T> writePort(operation: () -> T): T = try {
+        operation()
+    } catch (failure: Exception) {
+        throw WritePortFailure(failure)
     }
 
-    @Suppress("TooGenericExceptionCaught")
-    private fun appendAndSave(
-        streamId: StreamId,
-        expectedRevision: StreamRevision,
-        events: List<PendingEvent>,
-        view: GroupView,
-    ): GroupResult? = try {
-        when (val append = appendEvents.append(streamId, expectedRevision, events)) {
-            is AppendResult.Appended -> GroupResult(
-                view,
-                GroupRevision(append.revision.value),
-            ).also(saveGroupView::save)
-
-            AppendResult.RevisionMismatch -> null
+    private fun originalWithRollbackFailure(failure: TransactionSystemException): Throwable {
+        val original = when (val callbackFailure = failure.applicationException) {
+            is WritePortFailure -> callbackFailure.original
+            is Error -> callbackFailure
+            else -> return failure
         }
-    } catch (failure: RuntimeException) {
-        throw failure
-    } catch (failure: Exception) {
-        throw CheckedWriteFailure(failure)
+        return original.also { it.addSuppressed(failure) }
     }
 }
 
-private class CheckedWriteFailure(val original: Exception) : RuntimeException(original)
+private class WritePortFailure(val original: Exception) : RuntimeException(original)

@@ -1,9 +1,15 @@
 package fairshare.bootstrap
 
+import fairshare.application.commands.groups.CreateGroup
+import fairshare.application.commands.groups.CreateGroupCommand
+import fairshare.application.queries.groups.GetGroup
+import fairshare.domain.groups.DisplayName
+import fairshare.domain.money.Currency
 import fairshare.infrastructure.persistence.PersistenceTestDatabase
 import io.kotest.core.extensions.ApplyExtension
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.extensions.spring.SpringExtension
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -36,6 +42,15 @@ class ApplicationContextTest : ExpectSpec() {
             jdbc.jdbcTemplate.dataSource shouldBeSameInstanceAs dataSource
             transactionManager.dataSource shouldBeSameInstanceAs dataSource
             transactionTemplate.transactionManager shouldBeSameInstanceAs transactionManager
+        }
+
+        expect("the production Group use cases can create and read a Group through the configured database") {
+            val create = context.getBean(CreateGroup::class.java)
+            val get = context.getBean(GetGroup::class.java)
+
+            val created = create(CreateGroupCommand(DisplayName("Weekend trip"), Currency.of("PLN")))
+
+            get(created.groupId) shouldBe created
         }
 
         afterSpec { database.close() }

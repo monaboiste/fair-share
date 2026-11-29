@@ -1,13 +1,12 @@
 package fairshare.domain.groups
 
 import fairshare.domain.events.AggregateRoot
-import fairshare.domain.events.Decision
 import fairshare.domain.money.Currency
 
 /** The immutable state of a named Group with its own Settlement currency. */
 public class Group private constructor(
     override val id: GroupId,
-    public val displayName: GroupDisplayName,
+    public val displayName: DisplayName,
     public val settlementCurrency: Currency,
 ) : AggregateRoot<GroupId, GroupEvent, Group> {
     /** Applies a recorded fact, rejecting an impossible transition. */
@@ -21,12 +20,6 @@ public class Group private constructor(
     }
 
     public companion object {
-        /** Decides creation from already validated inputs without constructing or mutating a Group. */
-        public fun decideCreation(
-            displayName: GroupDisplayName,
-            settlementCurrency: Currency,
-        ): Decision.Accepted<GroupCreated> = Decision.Accepted(listOf(GroupCreated(displayName, settlementCurrency)))
-
         /** Constructs a Group from its recorded creation fact. */
         public fun from(id: GroupId, event: GroupCreated): Group =
             Group(id, event.displayName, event.settlementCurrency)

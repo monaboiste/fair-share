@@ -8,15 +8,17 @@ group = "fairshare.bootstrap"
 
 dependencies {
     implementation(project(":application"))
-    implementation(project(":infrastructure"))
+    implementation(project(":domain"))
     implementation("org.springframework:spring-tx")
 
+    runtimeOnly(project(":infrastructure"))
     runtimeOnly("org.springframework.boot:spring-boot-starter-webmvc")
     runtimeOnly("org.springframework.boot:spring-boot-starter-validation")
 
     testImplementation(testFixtures(project(":infrastructure")))
     testImplementation("org.springframework:spring-jdbc")
     testImplementation("org.springframework:spring-test")
+    testImplementation(libs.joda.money)
 }
 
 tasks.bootJar {

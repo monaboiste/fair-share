@@ -4,7 +4,6 @@ import fairshare.application.groups.GroupNotFoundException
 import fairshare.infrastructure.rest.error.model.FieldError
 import fairshare.infrastructure.rest.error.model.ProblemType
 import fairshare.infrastructure.rest.groups.InvalidGroupPathException
-import fairshare.infrastructure.rest.groups.model.InvalidGroupRequestException
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.MessageSource
@@ -95,11 +94,11 @@ internal class RestExceptionHandler(
         return handleExceptionInternal(ex, problem(type, request), headers, type.status, request)
     }
 
-    @ExceptionHandler(InvalidGroupRequestException::class)
-    fun handleInvalidGroup(ex: InvalidGroupRequestException, request: WebRequest): ResponseEntity<Any>? {
+    @ExceptionHandler(InvalidRequestInputException::class)
+    fun handleInvalidRequestInput(ex: InvalidRequestInputException, request: WebRequest): ResponseEntity<Any>? {
         val type = ProblemType.INVALID_GROUP
         val problem = problem(type, request)
-        problem.setProperty("errors", listOf(fieldError(listOf(ex.field), ex.code, request)))
+        problem.setProperty("errors", listOf(fieldError(listOf(ex.field), ex.failure.code.id, request)))
         return handleExceptionInternal(ex, problem, HttpHeaders(), type.status, request)
     }
 

@@ -12,23 +12,19 @@ class GroupValuesTest :
     ExpectSpec({
         expect("Group IDs have exactly one canonical spelling") {
             val canonical = "abcdef00-0000-0000-0000-000000000001"
-            val id = GroupId.parse(canonical)
-            id?.value.toString() shouldBe canonical
+            GroupId(canonical).value shouldBe canonical
             listOf(canonical.uppercase(), "1-0-0-0-1", "not-an-id", " $canonical").forEach {
-                GroupId.parse(it) shouldBe null
+                shouldThrow<IllegalArgumentException> { GroupId(it) }
             }
         }
 
         expect("blank names are rejected with the intrinsic field code") {
-            shouldThrow<InvalidInputException> { GroupDisplayName.of(" \t\n") }.code shouldBe
+            shouldThrow<InvalidInputException> { DisplayName(" \t\n") }.code shouldBe
                 ValidationErrorCode.BLANK_DISPLAY_NAME
         }
 
-        expect("creation decides one immutable batch without constructing state") {
-            val name = GroupDisplayName.of("Trip")
-            val currency = Currency.of("EUR")
-            val created = GroupCreated(name, currency)
-            Group.decideCreation(name, currency).events shouldBe listOf(created)
+        expect("an accepted decision keeps an immutable snapshot of the facts to record") {
+            val created = GroupCreated(DisplayName("Trip"), Currency.of("EUR"))
             val source = mutableListOf(created)
             val accepted = Decision.Accepted(source)
             source.clear()
@@ -37,7 +33,7 @@ class GroupValuesTest :
         }
 
         expect("recorded Group facts preserve the name and evolve without changing the prior state") {
-            val name = GroupDisplayName.of("  Weekend trip  ")
+            val name = DisplayName("  Weekend trip  ")
             val usd = Currency.of("USD")
             val pln = Currency.of("PLN")
             val event = GroupCreated(name, usd)

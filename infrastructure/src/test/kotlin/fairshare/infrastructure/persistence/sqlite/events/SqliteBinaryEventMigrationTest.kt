@@ -20,7 +20,6 @@ import org.springframework.dao.DataAccessException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.sqlite.SQLiteConfig
 import org.sqlite.SQLiteDataSource
-import java.util.UUID
 import javax.sql.DataSource
 
 private const val MASTER = "db/changelog/db.changelog-master.yaml"
@@ -82,11 +81,11 @@ class SqliteBinaryEventMigrationTest :
             val stream = testEventStore(reopened, GroupEventCodec).load(StreamId(STREAM_ID)).shouldNotBeNull()
             stream.revision shouldBe StreamRevision(2)
             val history = stream.events.map { it.payload }
-            val groupId = GroupId(UUID.fromString(stream.streamId.value))
+            val groupId = GroupId(stream.streamId.value)
             val initial = Group.from(groupId, history[0] as GroupCreated)
             initial.settlementCurrency.code shouldBe "EUR"
             val current = initial.evolve(history[1] as SettlementCurrencyChanged)
-            current.id shouldBe GroupId(UUID.fromString(STREAM_ID))
+            current.id shouldBe GroupId(STREAM_ID)
             current.displayName.value shouldBe "  Café crew ☕  "
             current.settlementCurrency.code shouldBe "CHF"
         }

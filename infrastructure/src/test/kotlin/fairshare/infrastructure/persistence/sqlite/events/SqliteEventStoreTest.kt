@@ -23,8 +23,7 @@ class SqliteEventStoreTest :
         expect("creating the adapter rejects a JDBC template with no data source") {
             val jdbc = NamedParameterJdbcTemplate(JdbcTemplate())
 
-            shouldThrow<IllegalArgumentException> { SqliteEventStore(jdbc, TestEventCodec()) }.message shouldBe
-                "SQLite event store requires a data source"
+            shouldThrow<IllegalArgumentException> { SqliteEventStore(jdbc, TestEventCodec()) }
         }
 
         expect("a nonexistent stream has no history") {

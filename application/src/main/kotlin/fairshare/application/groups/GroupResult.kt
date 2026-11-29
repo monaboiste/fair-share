@@ -1,14 +1,18 @@
 package fairshare.application.groups
 
-import fairshare.domain.groups.GroupDisplayName
+import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupId
 import fairshare.domain.money.Currency
 
 /** The full Group view at this slice's committed revision. */
-public data class GroupResult(val view: GroupView, val revision: GroupRevision)
+public data class GroupResult(
+    val groupId: GroupId,
+    val displayName: DisplayName,
+    val settlementCurrency: Currency,
+    val revision: GroupRevision,
+)
 
-/** The current Group representation, independent of persistence and transport. */
-public data class GroupView(val groupId: GroupId, val displayName: GroupDisplayName, val settlementCurrency: Currency)
+internal data class GroupView(val groupId: GroupId, val displayName: DisplayName, val settlementCurrency: Currency)
 
 /** The strictly positive revision of an existing Group. */
 @JvmInline

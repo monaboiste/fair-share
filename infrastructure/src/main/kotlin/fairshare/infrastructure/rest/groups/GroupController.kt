@@ -4,51 +4,44 @@ import fairshare.application.commands.groups.CreateGroup
 import fairshare.application.groups.GroupResult
 import fairshare.application.queries.groups.GetGroup
 import fairshare.domain.groups.GroupId
+import fairshare.infrastructure.rest.groups.api.GroupApi
 import fairshare.infrastructure.rest.groups.model.CreateGroupRequest
 import fairshare.infrastructure.rest.groups.model.GroupResponse
-import jakarta.servlet.http.HttpServletRequest
-import jakarta.validation.Valid
 import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
-import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
-import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.PathVariable
-import org.springframework.web.bind.annotation.PostMapping
-import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 import java.net.URI
 
 @RestController
-internal class GroupController(private val createGroup: CreateGroup, private val getGroup: GetGroup) {
-    @PostMapping(
-        "/groups",
-        consumes = [MediaType.APPLICATION_JSON_VALUE],
-        produces = [MediaType.APPLICATION_JSON_VALUE],
-    )
-    fun create(
-        @Valid @RequestBody request: CreateGroupRequest,
-        servletRequest: HttpServletRequest,
-    ): ResponseEntity<GroupResponse> {
+internal class GroupController(private val createGroup: CreateGroup, private val getGroup: GetGroup) : GroupApi {
+    override fun create(request: CreateGroupRequest): ResponseEntity<GroupResponse> {
         val result = createGroup(request.toCommand())
         val headers = HttpHeaders().apply {
-            location = URI.create("${servletRequest.contextPath}/groups/${result.view.groupId.value}")
+            location = URI.create("/groups/${result.groupId.value}")
+            eTag = GroupTagCodec.encode(result.groupId, result.revision)
         }
-        return result.toResponse(HttpStatus.CREATED, headers)
+        return ResponseEntity(result.toResponse(), headers, HttpStatus.CREATED)
     }
 
-    @GetMapping("/groups/{groupId}", produces = [MediaType.APPLICATION_JSON_VALUE])
-    fun get(@PathVariable("groupId") groupId: String): ResponseEntity<GroupResponse> {
-        val id = GroupId.parse(groupId) ?: throw InvalidGroupPathException()
+    override fun get(groupId: String): ResponseEntity<GroupResponse> {
+        val id = try {
+            GroupId(groupId)
+        } catch (_: IllegalArgumentException) {
+            throw InvalidGroupPathException()
+        }
         val result = getGroup(id)
-        val headers = HttpHeaders().apply { setCacheControl(CacheControl.noCache().cachePrivate()) }
-        return result.toResponse(HttpStatus.OK, headers)
+        val headers = HttpHeaders().apply {
+            setCacheControl(CacheControl.noCache().cachePrivate())
+            eTag = GroupTagCodec.encode(result.groupId, result.revision)
+        }
+        return ResponseEntity(result.toResponse(), headers, HttpStatus.OK)
     }
 }
 
-private fun GroupResult.toResponse(status: HttpStatus, headers: HttpHeaders): ResponseEntity<GroupResponse> {
-    headers.eTag = GroupTagCodec.encode(view.groupId, revision)
-    val body = GroupResponse("${view.groupId.value}", view.displayName.value, view.settlementCurrency.code)
-    return ResponseEntity(body, headers, status)
-}
+private fun GroupResult.toResponse(): GroupResponse = GroupResponse(
+    groupId = groupId.value,
+    displayName = displayName.value,
+    settlementCurrency = settlementCurrency.code,
+)

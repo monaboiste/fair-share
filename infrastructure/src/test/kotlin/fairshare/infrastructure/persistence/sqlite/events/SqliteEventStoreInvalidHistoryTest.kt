@@ -3,8 +3,8 @@ package fairshare.infrastructure.persistence.sqlite.events
 import fairshare.application.commands.ports.AppendResult
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
+import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupCreated
-import fairshare.domain.groups.GroupDisplayName
 import fairshare.domain.groups.SettlementCurrencyChanged
 import fairshare.domain.money.Currency
 import fairshare.domain.validation.InvalidInputException
@@ -24,7 +24,7 @@ class SqliteEventStoreInvalidHistoryTest :
         expect("an invalid recorded Group value identifies the failing row and retains only safe validation details") {
             val database = TestSqliteDatabase(tempdir().resolve("events.db"))
             val store = testEventStore(database.dataSource, GroupEventCodec)
-            val created = pending(GroupCreated(GroupDisplayName.of("crew"), Currency.of("EUR")))
+            val created = pending(GroupCreated(DisplayName("crew"), Currency.of("EUR")))
             val changed = pending(SettlementCurrencyChanged(Currency.of("CHF")))
             store.append(streamId, StreamRevision.INITIAL, listOf(created, changed)) shouldBe
                 AppendResult.Appended(StreamRevision(1))

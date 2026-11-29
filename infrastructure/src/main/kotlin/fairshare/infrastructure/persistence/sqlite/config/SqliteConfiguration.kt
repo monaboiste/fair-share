@@ -49,7 +49,7 @@ internal class SqliteConfiguration {
     fun eventStore(jdbc: NamedParameterJdbcTemplate): SqliteEventStore = SqliteEventStore(jdbc, GroupEventCodec)
 
     @Bean
-    fun groupViews(dataSource: DataSource): SqliteGroupViews = SqliteGroupViews(dataSource)
+    fun groupViews(jdbc: NamedParameterJdbcTemplate): SqliteGroupViews = SqliteGroupViews(jdbc)
 
     @Bean
     fun transactionManager(dataSource: DataSource): DataSourceTransactionManager = SqliteTransactionManager(dataSource)

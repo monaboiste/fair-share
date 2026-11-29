@@ -1,8 +1,12 @@
 package fairshare.infrastructure.persistence.sqlite
 
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.jdbc.datasource.ConnectionHolder
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import javax.sql.DataSource
+
+internal fun NamedParameterJdbcTemplate.requireSqliteDataSource(): DataSource =
+    requireNotNull(jdbcTemplate.dataSource) { "SQLite persistence requires a data source" }
 
 /** Checks transaction participation without acquiring a connection or executing SQL. */
 internal fun requireWritableTransaction(dataSource: DataSource) {
