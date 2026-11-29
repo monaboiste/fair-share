@@ -1,0 +1,11 @@
+modelRoles:
+  advisor: "@slow:high"
+
+advisor:
+  enabled: true
+  reviewMode: turn
+  reviewInterval: 3
+
+task:
+  agentAdvisor:
+    implementer: "on"
