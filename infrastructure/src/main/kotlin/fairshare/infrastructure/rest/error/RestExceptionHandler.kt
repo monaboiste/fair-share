@@ -80,7 +80,7 @@ internal class RestExceptionHandler(
                 }
             }
 
-            repeat(ex.bindingResult.globalErrorCount) {
+            for (ignored in ex.bindingResult.globalErrors) {
                 add(fieldError(emptyList(), INVALID_VALUE, request))
             }
         }

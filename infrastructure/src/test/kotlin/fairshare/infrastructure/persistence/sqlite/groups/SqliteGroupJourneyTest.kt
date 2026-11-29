@@ -304,6 +304,19 @@ class SqliteGroupJourneyTest :
             shouldThrow<InvalidInputException> { backend.get(groupId) }
         }
 
+        expect("matching revisions do not conceal a missing name in a malformed persisted view") {
+            val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
+            val backend = GroupBackend(database.dataSource)
+            backend.create()(command)
+            database.executeSql(
+                "ALTER TABLE group_view RENAME COLUMN display_name TO old_display_name",
+                "ALTER TABLE group_view ADD COLUMN display_name TEXT",
+            )
+
+            shouldThrow<IllegalStateException> { backend.get(groupId) }.message shouldBe
+                "Missing display_name in persisted Group view"
+        }
+
         expect("matching revisions do not cause GetGroup to decode invalid event payloads") {
             val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
             val backend = GroupBackend(database.dataSource)
