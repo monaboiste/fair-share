@@ -4,5 +4,5 @@ import org.springframework.context.annotation.ComponentScan
 import org.springframework.context.annotation.Configuration
 
 @Configuration(proxyBeanMethods = false)
-@ComponentScan("fairshare.infrastructure.rest.config")
+@ComponentScan("fairshare.infrastructure.rest")
 internal class RestConfiguration

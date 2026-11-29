@@ -7,6 +7,7 @@ import fairshare.application.queries.groups.GetGroup
 import fairshare.domain.money.Currency
 import fairshare.domain.validation.InvalidInputException
 import fairshare.domain.validation.ValidationErrorCode
+import fairshare.infrastructure.rest.config.RestMvcTestConfiguration
 import io.kotest.core.extensions.ApplyExtension
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.extensions.spring.SpringExtension
@@ -14,9 +15,9 @@ import org.hamcrest.Matchers.containsString
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.HttpHeaders
+import org.springframework.test.context.ContextConfiguration
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
@@ -27,11 +28,11 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.mockito.Mockito.`when` as whenever
 
-@SpringBootTest(
-    classes = [GroupMvcTestConfiguration::class],
+@WebMvcTest(
+    controllers = [GroupController::class],
     properties = ["fair-share.rest.problem-origin=https://docs.example.org"],
 )
-@AutoConfigureMockMvc
+@ContextConfiguration(classes = [RestMvcTestConfiguration::class, GroupController::class])
 @ApplyExtension(SpringExtension::class)
 @MockitoBean(types = [CreateGroup::class, GetGroup::class])
 class GetGroupMvcTest : ExpectSpec() {
