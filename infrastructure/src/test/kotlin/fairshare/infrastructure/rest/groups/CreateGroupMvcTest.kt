@@ -84,12 +84,19 @@ class CreateGroupMvcTest : ExpectSpec() {
             verifyNoInteractions(createGroup)
         }
 
-        expect("creation rejects malformed, duplicate or trailing JSON and non-object bodies") {
+        expect("an invalid root JSON type does not invent a field error") {
+            postGroup("[]")
+                .expectProblem(400, "invalid-request")
+                .andExpect(jsonPath("$.errors").doesNotExist())
+
+            verifyNoInteractions(createGroup)
+        }
+
+        expect("creation rejects malformed, duplicate or trailing JSON") {
             val bodies = listOf(
                 "",
                 "null",
                 "{",
-                "[]",
                 """{"displayName":"First","displayName":"Second","settlementCurrency":"PLN"}""",
                 "$VALID_BODY {}",
             )
@@ -128,12 +135,12 @@ class CreateGroupMvcTest : ExpectSpec() {
             verifyNoInteractions(createGroup)
         }
 
-        expect("a technical creation failure reports a safe internal error and no Location") {
+        expect("a technical creation failure reports a localized safe internal error and no Location") {
             val command = CreateGroupCommand(snapshot.displayName, snapshot.settlementCurrency)
             whenever(createGroup(command)).thenThrow(IllegalStateException("Private write diagnostics"))
 
-            postGroup()
-                .expectSafeInternalError()
+            postGroup(locale = Locale.CANADA_FRENCH)
+                .expectSafeInternalError("Une erreur inattendue est survenue.")
                 .andExpect(header().doesNotExist(HttpHeaders.LOCATION))
         }
     }

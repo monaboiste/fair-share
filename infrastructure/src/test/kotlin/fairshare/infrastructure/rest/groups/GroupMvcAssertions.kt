@@ -27,10 +27,12 @@ internal fun ResultActions.expectGroupSnapshot(expected: GroupResult): ResultAct
         .andExpect(jsonPath("$.settlementCurrencyLocked").doesNotExist())
         .andExpect(jsonPath("$.revision").doesNotExist())
 
-internal fun ResultActions.expectSafeInternalError(): ResultActions = expectProblem(500, "internal-error")
-    .andExpect(jsonPath("$.detail").value("An unexpected error occurred."))
-    .andExpect(jsonPath("$.errors").doesNotExist())
-    .andExpect(header().doesNotExist(HttpHeaders.ETAG))
+internal fun ResultActions.expectSafeInternalError(detail: String = "An unexpected error occurred."): ResultActions =
+    expectProblem(500, "internal-error")
+        .andExpect(jsonPath("$.title").value("Internal server error"))
+        .andExpect(jsonPath("$.detail").value(detail))
+        .andExpect(jsonPath("$.errors").doesNotExist())
+        .andExpect(header().doesNotExist(HttpHeaders.ETAG))
 
 internal fun ResultActions.expectProblem(statusCode: Int, slug: String): ResultActions =
     andExpect(status().`is`(statusCode))

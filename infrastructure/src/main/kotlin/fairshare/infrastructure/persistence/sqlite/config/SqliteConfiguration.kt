@@ -32,11 +32,9 @@ internal class SqliteConfiguration {
         val dataSource = SQLiteDataSource(config).apply {
             url = properties.jdbcUrl
         }
-        JdbcTemplate(dataSource).queryForObject("PRAGMA user_version") { row, _ ->
-            val version = row.getInt(1)
-            check(version == EXPECTED_SCHEMA_VERSION) {
-                "Incompatible SQLite schema version: expected $EXPECTED_SCHEMA_VERSION, found $version"
-            }
+        val version = JdbcTemplate(dataSource).queryForObject("PRAGMA user_version") { row, _ -> row.getInt(1) }
+        check(version == EXPECTED_SCHEMA_VERSION) {
+            "Incompatible SQLite schema version: expected $EXPECTED_SCHEMA_VERSION, found $version"
         }
         return dataSource
     }
