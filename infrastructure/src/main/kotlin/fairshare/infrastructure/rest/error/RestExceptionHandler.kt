@@ -1,10 +1,11 @@
 package fairshare.infrastructure.rest.error
 
 import fairshare.application.groups.GroupNotFoundException
+import fairshare.domain.groups.GroupId
 import fairshare.infrastructure.rest.error.model.FieldError
 import fairshare.infrastructure.rest.error.model.ProblemType
-import fairshare.infrastructure.rest.groups.InvalidGroupPathException
 import org.slf4j.LoggerFactory
+import org.springframework.beans.TypeMismatchException
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.MessageSource
 import org.springframework.core.Ordered
@@ -18,8 +19,10 @@ import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.context.request.WebRequest
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
 import tools.jackson.databind.exc.MismatchedInputException
 import tools.jackson.databind.exc.UnrecognizedPropertyException
@@ -87,7 +90,23 @@ internal class RestExceptionHandler(
         return handleExceptionInternal(ex, problem, headers, status, request)
     }
 
-    @ExceptionHandler(GroupNotFoundException::class, InvalidGroupPathException::class)
+    override fun handleTypeMismatch(
+        ex: TypeMismatchException,
+        headers: HttpHeaders,
+        status: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any>? {
+        if (ex is MethodArgumentTypeMismatchException &&
+            ex.requiredType == GroupId::class.java &&
+            ex.parameter.hasParameterAnnotation(PathVariable::class.java)
+        ) {
+            return handleGroupNotFound(ex, request)
+        }
+
+        return super.handleTypeMismatch(ex, headers, status, request)
+    }
+
+    @ExceptionHandler(GroupNotFoundException::class)
     fun handleGroupNotFound(ex: RuntimeException, request: WebRequest): ResponseEntity<Any>? {
         val type = ProblemType.GROUP_NOT_FOUND
         val headers = HttpHeaders().apply { setCacheControl(CacheControl.noCache().cachePrivate()) }

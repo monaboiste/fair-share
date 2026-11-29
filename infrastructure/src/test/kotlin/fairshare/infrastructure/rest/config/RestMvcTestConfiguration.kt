@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Import
 
 @TestConfiguration(proxyBeanMethods = false)
 @Import(
+    RestConversionConfiguration::class,
     RestJsonConfiguration::class,
     RestExceptionHandler::class,
 )
