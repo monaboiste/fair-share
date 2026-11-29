@@ -82,7 +82,7 @@ class SqliteBinaryEventMigrationTest :
             stream.revision shouldBe StreamRevision(2)
             val history = stream.events.map { it.payload }
             val groupId = GroupId(stream.streamId.value)
-            val initial = Group.from(groupId, history[0] as GroupCreated)
+            val initial = Group(groupId, history[0] as GroupCreated)
             initial.settlementCurrency.code shouldBe "EUR"
             val current = initial.evolve(history[1] as SettlementCurrencyChanged)
             current.id shouldBe GroupId(STREAM_ID)

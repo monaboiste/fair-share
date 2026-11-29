@@ -38,7 +38,7 @@ class GroupValuesTest :
             val pln = Currency.of("PLN")
             val event = GroupCreated(name, usd)
             val id = GroupId.random()
-            val group = Group.from(id, event)
+            val group = Group(id, event)
             val changed = group.evolve(SettlementCurrencyChanged(pln))
 
             group.displayName.value shouldBe "  Weekend trip  "

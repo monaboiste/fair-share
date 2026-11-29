@@ -40,7 +40,7 @@ public class CreateGroup(
         rejectAmbientTransaction()
         val id = newGroupId()
         val event = GroupCreated(command.displayName, command.settlementCurrency)
-        val group = Group.from(id, event)
+        val group = Group(id, event)
         val view = GroupView(group.id, group.displayName, group.settlementCurrency)
         val batch = listOf(PendingEvent(newEventId(), clock.instant(), event))
         return writer.write(view, StreamRevision.INITIAL, batch) ?: throw GroupIdCollisionException(id)
