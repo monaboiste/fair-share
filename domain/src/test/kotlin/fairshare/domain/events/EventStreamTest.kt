@@ -33,6 +33,17 @@ class EventStreamTest : ExpectSpec() {
             shouldThrow<IllegalArgumentException> { StreamRevision(-1) }
         }
 
+        expect("increment returns the next revision without changing the receiver") {
+            val revision = StreamRevision.INITIAL
+
+            revision.increment() shouldBe StreamRevision(1)
+            revision.value shouldBe 0L
+        }
+
+        expect("increment rejects overflow at the maximum revision") {
+            shouldThrow<ArithmeticException> { StreamRevision(Long.MAX_VALUE).increment() }
+        }
+
         expect("replay preserves supplied sequence order across append batches regardless of timestamp") {
             val history = listOf(
                 envelope(1, 1, recordedAt = Instant.EPOCH.plusSeconds(1)),

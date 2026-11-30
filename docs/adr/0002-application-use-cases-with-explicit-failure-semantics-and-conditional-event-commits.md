@@ -4,21 +4,23 @@ Use one concrete, constructor-injected Kotlin use case per operation, wired in t
 commands; simple reads take typed parameters. Inbound adapters construct validated domain values without duplicating
 domain rules. This keeps orchestration explicit without a handler framework or a growing Group service.
 
-Preserve the domain's typed decisions from
+Delegate business operations and event generation to the domain aggregate as specified in
 [ADR 0001](0001-immutable-event-sourced-aggregates-with-explicit-reconstruction.md). Use cases return success directly
-and signal expected failures through a small set of semantic exceptions with structured reasons and stable identifiers.
-This avoids repeating outcome variants in each use case, at the cost of documenting and testing exceptions rather than
-enforcing exhaustive handling in Kotlin. Technical port failures propagate unchanged; confirmed non-commit and unknown
-commit outcomes are distinct, and neither triggers automatic recovery. HTTP translation stays in the adapter.
+and preserve semantic, typed domain exceptions for expected business rule violations. Expected application failures also
+use semantic exceptions with structured reasons and stable identifiers. This avoids repeating outcome variants in each
+use case, at the cost of documenting and testing exceptions rather than enforcing exhaustive handling in Kotlin.
+Technical port failures propagate unchanged; confirmed non-commit and unknown commit outcomes are distinct, and neither
+triggers automatic recovery. HTTP translation stays in the adapter.
 
-Use a strictly positive application-owned `GroupRevision`, separate from the event-store `StreamRevision` and its
-`INITIAL` sentinel. An existing-Group write reconstructs state and obtains its revision from one stream snapshot before
-checking the precondition, accepting replay cost so stale requests cannot mask invalid history. Apply the accepted
-nonempty batch to derive the candidate aggregate state before starting the write transaction. The conditional append
-checks the expected revision again. Return the local result with the persistence-assigned revision only after confirmed
-commit. Do not reload: a later writer could otherwise change what this operation returns. For an accepted empty
-decision, return the verified loaded snapshot and its revision without starting a write transaction, as specified in
-[ADR 0005](0005-group-revision-etags-and-no-op-writes.md).
+Use a strictly positive application-owned `GroupRevision`, separate from the aggregate's base `StreamRevision` and its
+`INITIAL` sentinel. An existing-Group write rehydrates the aggregate from one stream snapshot before checking the
+precondition, accepting replay cost so stale requests cannot mask invalid history. Business operations apply the facts
+they raise to the aggregate. Application drains pending events and prepares metadata for a nonempty batch before
+starting the write transaction. The conditional append uses the aggregate's base revision to check the precondition
+again. Return the local result with the persistence-assigned revision only after confirmed commit. Do not reload: a
+later writer could otherwise change what this operation returns. Discard the aggregate regardless of the outcome. If
+there are no pending events, return the verified loaded snapshot and its revision without starting a write transaction,
+as specified in [ADR 0005](0005-group-revision-etags-and-no-op-writes.md).
 
 ## Transaction boundary
 
