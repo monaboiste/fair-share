@@ -3,6 +3,15 @@ package fairshare.domain.events
 /**
  * A stateful event-sourced aggregate for a single application use case.
  *
+ * **Implementation requirements:**
+ *
+ * - Provide explicit creation and rehydration entry points.
+ * - Never expose partially initialized aggregate instances.
+ * - Rehydration must not raise pending events.
+ * - Validate historical facts independently of current business rules.
+ * - Reject invalid historical transitions with an aggregate-specific [ReplayException],
+ *   preserving the offending event sequence and original cause.
+ *
  * @property id the immutable aggregate identity.
  * @property revision the last confirmed committed stream revision known to this instance.
  */

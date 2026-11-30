@@ -68,7 +68,7 @@ public class Group private constructor(id: GroupId, revision: StreamRevision) :
                 try {
                     group.applyEvent(event)
                 } catch (failure: IllegalArgumentException) {
-                    throw GroupReplayException(index + 1L, failure)
+                    throw GroupReplayException(group.id, index + 1L, group.revision, failure)
                 }
             }
             return group
