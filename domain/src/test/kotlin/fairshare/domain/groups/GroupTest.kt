@@ -1,11 +1,13 @@
 package fairshare.domain.groups
 
+import fairshare.domain.events.ReplayException
 import fairshare.domain.events.StreamRevision
 import fairshare.domain.money.Currency
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 
 class GroupTest :
@@ -109,11 +111,16 @@ class GroupTest :
             }
 
             `when`("the Group is created twice") {
-                then("rehydration fails at the second creation") {
-                    val failure = shouldThrow<GroupReplayException> {
+                then("rehydration reports the Group, stream revision and offending sequence") {
+                    val failure = shouldThrow<ReplayException> {
                         Group.rehydrate(id, revision, listOf(created, created))
                     }
+                    failure.shouldBeInstanceOf<GroupReplayException>().groupId shouldBe id
+                    failure.revision shouldBe revision
                     failure.sequence shouldBe 2L
+                    failure.message shouldContain "groupId=${id.value}"
+                    failure.message shouldContain "revision=${revision.value}"
+                    failure.message shouldContain "sequence=2"
                     failure.cause.shouldBeInstanceOf<IllegalArgumentException>()
                 }
             }
