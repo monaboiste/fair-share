@@ -4,8 +4,8 @@ import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.Group
 import fairshare.domain.groups.GroupCreated
+import fairshare.domain.groups.GroupEvent
 import fairshare.domain.groups.GroupId
-import fairshare.domain.groups.SettlementCurrencyChanged
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.engine.spec.tempdir
@@ -80,11 +80,10 @@ class SqliteBinaryEventMigrationTest :
             JdbcTemplate(reopened).schemaVersion() shouldBe 2
             val stream = testEventStore(reopened, GroupEventCodec).load(StreamId(STREAM_ID)).shouldNotBeNull()
             stream.revision shouldBe StreamRevision(2)
-            val history = stream.events.map { it.payload }
+            val history = stream.events.map { it.payload as GroupEvent }
             val groupId = GroupId(stream.streamId.value)
-            val initial = Group(groupId, history[0] as GroupCreated)
-            initial.settlementCurrency.code shouldBe "EUR"
-            val current = initial.evolve(history[1] as SettlementCurrencyChanged)
+            (history.first() as GroupCreated).settlementCurrency.code shouldBe "EUR"
+            val current = Group.rehydrate(groupId, stream.revision, history)
             current.id shouldBe GroupId(STREAM_ID)
             current.displayName.value shouldBe "  Café crew ☕  "
             current.settlementCurrency.code shouldBe "CHF"

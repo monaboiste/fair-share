@@ -7,6 +7,13 @@ public value class StreamRevision(public val value: Long) {
         require(value >= 0L) { "Stream revision must not be negative" }
     }
 
+    /**
+     * Returns the next stream revision without changing this value.
+     *
+     * @throws ArithmeticException if this is the maximum representable revision.
+     */
+    public fun increment(): StreamRevision = StreamRevision(Math.incrementExact(value))
+
     public companion object {
         /** Expected revision when creating a stream. */
         public val INITIAL: StreamRevision = StreamRevision(0)

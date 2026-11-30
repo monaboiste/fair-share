@@ -83,7 +83,7 @@ class CreateGroupTest :
             created shouldBe expected
             created.revision.value shouldBe 7L
             created.displayName.value shouldBe "Weekend trip"
-            tx.operations shouldBe listOf("group ID", "event ID", "timestamp", "begin", "append", "project", "commit")
+            tx.operations shouldBe listOf("group ID", "timestamp", "event ID", "begin", "append", "project", "commit")
         }
 
         expect("a generated ID collision rolls back without projecting or trying another ID") {

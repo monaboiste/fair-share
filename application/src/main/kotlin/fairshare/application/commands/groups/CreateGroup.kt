@@ -9,10 +9,8 @@ import fairshare.application.groups.rejectAmbientTransaction
 import fairshare.domain.events.EventId
 import fairshare.domain.events.PendingEvent
 import fairshare.domain.events.StreamId
-import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.Group
-import fairshare.domain.groups.GroupCreated
 import fairshare.domain.groups.GroupId
 import fairshare.domain.money.Currency
 import org.springframework.transaction.TransactionSystemException
@@ -39,12 +37,15 @@ public class CreateGroup(
      */
     public operator fun invoke(command: CreateGroupCommand): GroupResult {
         rejectAmbientTransaction()
-        val id = newGroupId()
-        val event = GroupCreated(command.displayName, command.settlementCurrency)
-        val group = Group(id, event)
-        val events = listOf(event)
-        val batch = listOf(PendingEvent(newEventId(), clock.instant(), event))
-        val streamId = StreamId(id.value)
+        val group = Group.create(
+            id = newGroupId(),
+            displayName = command.displayName,
+            settlementCurrency = command.settlementCurrency,
+        )
+        val events = group.drainPendingEvents()
+        val recordedAt = clock.instant()
+        val batch = events.map { event -> PendingEvent(newEventId(), recordedAt, event) }
+        val streamId = StreamId(group.id.value)
 
         val revision = try {
             transactions.execute { status ->
@@ -52,10 +53,10 @@ public class CreateGroup(
                     "Group writes require a new physical writable transaction"
                 }
 
-                when (val append = writePort { appendEvents.append(streamId, StreamRevision.INITIAL, batch) }) {
+                when (val append = writePort { appendEvents.append(streamId, group.revision, batch) }) {
                     is AppendResult.Appended -> {
                         val assignedRevision = GroupRevision(append.revision.value)
-                        writePort { projector.project(id, assignedRevision, events) }
+                        writePort { projector.project(group.id, assignedRevision, events) }
                         assignedRevision
                     }
 
@@ -69,7 +70,7 @@ public class CreateGroup(
             rethrowTransactionFailure(failure)
         } catch (failure: WritePortFailure) {
             throw failure.original
-        } ?: throw GroupIdCollisionException(id)
+        } ?: throw GroupIdCollisionException(group.id)
 
         return GroupResult(group.id, group.displayName, group.settlementCurrency, revision)
     }

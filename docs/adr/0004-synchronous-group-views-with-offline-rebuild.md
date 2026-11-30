@@ -7,10 +7,11 @@ commit and a recovery procedure for derived data.
 
 ## Commands and queries
 
-- Keep `LoadEvents` and Group reconstruction command-side. For existing Groups, reconstruct and validate history and
-  check the precondition before deciding. Commands make domain decisions, derive candidate aggregate state, and prepare
-  pending events before starting the write transaction. Replay validates recorded facts and historical consistency, not
-  current command acceptance rules. Never run Pricing during replay.
+- Keep `LoadEvents` command-side. For existing Groups, application validates the stream identity and event types and
+  rehydrates the aggregate before checking the precondition and invoking a business operation. The aggregate applies and
+  records the facts it raises. Application drains those facts and prepares their metadata before starting the write
+  transaction. Replay validates recorded facts and historical consistency, not current command acceptance rules. Never
+  run Pricing during replay.
 - Each command use case uses Spring's `TransactionTemplate` directly as specified in
   [ADR 0002](0002-application-use-cases-with-explicit-failure-semantics-and-conditional-event-commits.md). It calls
   `AppendEvents` first and calls `GroupReadModelProjector` only after a successful append, in the same writable
@@ -40,7 +41,7 @@ commit and a recovery procedure for derived data.
 - Provide `rebuild-group-views` as an explicit non-web application invocation using the normal SQLite configuration and
   schema compatibility check. Stop all application instances using the database before invoking it. Use narrow
   administrative ports to enumerate Group IDs from authoritative stream headers and clear views. In one transaction
-  clear and repopulate the views using `LoadEvents` and Group reconstruction, retaining each stream's revision. Keep any
+  clear and repopulate the views using `LoadEvents` and `Group.rehydrate()`, retaining each stream's revision. Keep any
   full-view replacement needed for rebuild separate from live projection. Write no events and never modify or delete
   history. This repairs missing or stale views, removes orphans, and is repeatable. Invalid history or a confirmed
   failure leaves the prior views unchanged; an uncertain commit is not proof of rollback. No failure can publish a
