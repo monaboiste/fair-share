@@ -49,7 +49,7 @@ class CreateGroupTest :
             }
             lateinit var appendedFact: DomainEvent
             val create = CreateGroup(
-                AppendEvents { stream, revision, events ->
+                { stream, revision, events ->
                     stream shouldBe StreamId(groupId.value)
                     revision shouldBe StreamRevision.INITIAL
                     events shouldBe listOf(PendingEvent(eventId, clock.instant(), GroupCreated(name, currency)))
@@ -58,7 +58,7 @@ class CreateGroupTest :
                     TransactionSynchronizationManager.isActualTransactionActive() shouldBe true
                     AppendResult.Appended(StreamRevision(7))
                 },
-                GroupReadModelProjector { id, revision, events ->
+                { id, revision, events ->
                     tx.operations += "project"
                     TransactionSynchronizationManager.isActualTransactionActive() shouldBe true
                     id shouldBe groupId
@@ -91,11 +91,11 @@ class CreateGroupTest :
             var attempts = 0
             var generated = 0
             val create = CreateGroup(
-                AppendEvents { _, _, _ ->
+                { _, _, _ ->
                     ++attempts
                     AppendResult.RevisionMismatch
                 },
-                GroupReadModelProjector { _, _, _ -> throw AssertionError("must not project") },
+                { _, _, _ -> throw AssertionError("must not project") },
                 TransactionTemplate(tx),
                 clock,
                 {
@@ -114,7 +114,7 @@ class CreateGroupTest :
         expect("a failed rollback on revision mismatch is not reported as a confirmed ID collision") {
             val rollback = TransactionSystemException("rollback failed")
             val tx = RecordingTransactionManager().apply { rollbackFailure = rollback }
-            val create = creator(tx, AppendEvents { _, _, _ -> AppendResult.RevisionMismatch })
+            val create = creator(tx, { _, _, _ -> AppendResult.RevisionMismatch })
 
             shouldThrow<TransactionSystemException> { create(command) } shouldBeSameInstanceAs rollback
             tx.operations shouldBe listOf("begin", "rollback")
@@ -123,7 +123,7 @@ class CreateGroupTest :
         expect("an append failure rolls back without projecting and propagates the original port failure") {
             val tx = RecordingTransactionManager()
             val failure = IllegalStateException("append failed")
-            val create = creator(tx, AppendEvents { _, _, _ -> throw failure })
+            val create = creator(tx, { _, _, _ -> throw failure })
 
             shouldThrow<IllegalStateException> { create(command) } shouldBeSameInstanceAs failure
             tx.operations shouldBe listOf("begin", "rollback")
@@ -132,7 +132,7 @@ class CreateGroupTest :
         expect("a projection failure rolls back and propagates the original port failure") {
             val tx = RecordingTransactionManager()
             val failure = IllegalStateException("projection failed")
-            val create = creator(tx, appended, GroupReadModelProjector { _, _, _ -> throw failure })
+            val create = creator(tx, appended) { _, _, _ -> throw failure }
 
             shouldThrow<IllegalStateException> { create(command) } shouldBeSameInstanceAs failure
             tx.operations shouldBe listOf("begin", "rollback")
@@ -143,7 +143,7 @@ class CreateGroupTest :
             val failure = TransactionSystemException("append failed").apply {
                 initApplicationException(IllegalStateException("nested port diagnostic"))
             }
-            val create = creator(tx, AppendEvents { _, _, _ -> throw failure })
+            val create = creator(tx, { _, _, _ -> throw failure })
 
             shouldThrow<TransactionSystemException> { create(command) } shouldBeSameInstanceAs failure
             tx.operations shouldBe listOf("begin", "rollback")
@@ -154,7 +154,7 @@ class CreateGroupTest :
             val failure = IllegalStateException("append failed")
             val rollback = IllegalStateException("rollback failed")
             tx.rollbackFailure = TransactionSystemException("rollback failed", rollback)
-            val create = creator(tx, AppendEvents { _, _, _ -> throw failure })
+            val create = creator(tx, { _, _, _ -> throw failure })
 
             shouldThrow<IllegalStateException> { create(command) } shouldBeSameInstanceAs failure
             failure.suppressed.single().cause shouldBeSameInstanceAs rollback
@@ -164,7 +164,7 @@ class CreateGroupTest :
             listOf(null, TransactionSystemException("rollback failed")).forEach { rollback ->
                 val tx = RecordingTransactionManager().apply { rollbackFailure = rollback }
                 val failure = SQLException("projection failed")
-                val create = creator(tx, appended, GroupReadModelProjector { _, _, _ -> throw failure })
+                val create = creator(tx, appended) { _, _, _ -> throw failure }
 
                 shouldThrow<SQLException> { create(command) } shouldBeSameInstanceAs failure
                 failure.suppressed.singleOrNull() shouldBe rollback
@@ -179,11 +179,11 @@ class CreateGroupTest :
             var attempts = 0
             val create = creator(
                 tx,
-                AppendEvents { _, _, _ ->
+                { _, _, _ ->
                     ++attempts
                     AppendResult.Appended(StreamRevision(1))
                 },
-                GroupReadModelProjector { _, _, _ -> tx.operations += "project" },
+                { _, _, _ -> tx.operations += "project" },
             )
 
             shouldThrow<TransactionSystemException> { create(command) } shouldBeSameInstanceAs uncertain
@@ -194,8 +194,8 @@ class CreateGroupTest :
         expect("creation rejects an ambient transaction before generating metadata or appending") {
             val tx = RecordingTransactionManager()
             val create = CreateGroup(
-                AppendEvents { _, _, _ -> throw AssertionError("must not append") },
-                GroupReadModelProjector { _, _, _ -> throw AssertionError("must not project") },
+                { _, _, _ -> throw AssertionError("must not append") },
+                { _, _, _ -> throw AssertionError("must not project") },
                 TransactionTemplate(tx),
                 clock,
                 { throw AssertionError("must not generate a Group ID") },
@@ -217,7 +217,7 @@ class CreateGroupTest :
             listOf(readOnly, supports).forEach { template ->
                 val create = CreateGroup(
                     appended,
-                    GroupReadModelProjector { _, _, _ -> throw AssertionError("must not project") },
+                    { _, _, _ -> throw AssertionError("must not project") },
                     template,
                     clock,
                     { groupId },
