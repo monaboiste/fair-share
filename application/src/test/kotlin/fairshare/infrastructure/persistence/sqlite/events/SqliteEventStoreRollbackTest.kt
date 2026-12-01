@@ -3,6 +3,8 @@ package fairshare.infrastructure.persistence.sqlite.events
 import fairshare.application.events.commands.AppendResult
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
+import fairshare.infrastructure.persistence.sqlite.JdbcTransactionProbe
+import fairshare.infrastructure.persistence.sqlite.TestSqliteDatabase
 import fairshare.infrastructure.persistence.sqlite.UnknownCommitOutcomeException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
@@ -16,9 +18,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.sqlite.SQLiteConfig
 import org.sqlite.SQLiteErrorCode
 import org.sqlite.SQLiteException
-import java.sql.Connection
 import java.sql.SQLException
-import javax.sql.DataSource
 
 class SqliteEventStoreRollbackTest :
     ExpectSpec({
@@ -61,7 +61,7 @@ class SqliteEventStoreRollbackTest :
                     """.trimIndent(),
                 )
 
-                val probe = AppendConnectionProbe(database.dataSource)
+                val probe = JdbcTransactionProbe(database.dataSource)
                 val trackedStore = testEventStore(probe)
                 if (action == "aborts") {
                     val failure = shouldThrow<DataAccessException> {
@@ -93,7 +93,7 @@ class SqliteEventStoreRollbackTest :
 
         expect("the caller rolls back a revision mismatch before closing its only connection") {
             val database = TestSqliteDatabase(tempdir().resolve("events.db"))
-            val probe = AppendConnectionProbe(database.dataSource)
+            val probe = JdbcTransactionProbe(database.dataSource)
             val store = testEventStore(probe)
             val batch = listOf(pending(TestRenamed("conflict")))
 
@@ -106,7 +106,7 @@ class SqliteEventStoreRollbackTest :
         expect("rollback failure on revision mismatch escapes without retrying or committing") {
             val database = TestSqliteDatabase(tempdir().resolve("events.db"))
             val rollbackFailure = SQLException("Rollback failed")
-            val probe = AppendConnectionProbe(database.dataSource, rollbackFailure = rollbackFailure)
+            val probe = JdbcTransactionProbe(database.dataSource, rollbackFailure = rollbackFailure)
             val store = testEventStore(probe)
             val batch = listOf(pending(TestRenamed("conflict")))
 
@@ -126,7 +126,7 @@ class SqliteEventStoreRollbackTest :
             val renamed = pending(TestRenamed("conflict"))
             store.append(streamId, StreamRevision.INITIAL, listOf(created))
             val rollbackFailure = SQLException("Rollback failed")
-            val probe = AppendConnectionProbe(database.dataSource, rollbackFailure = rollbackFailure)
+            val probe = JdbcTransactionProbe(database.dataSource, rollbackFailure = rollbackFailure)
             val faultingStore = testEventStore(probe)
 
             val failure = shouldThrow<DataAccessException> {
@@ -152,7 +152,7 @@ class SqliteEventStoreRollbackTest :
             store.append(streamId, StreamRevision.INITIAL, listOf(created))
             val commitFailure = SQLException("Commit acknowledgement failed")
             val rollbackFailure = SQLException("Rollback failed")
-            val probe = AppendConnectionProbe(
+            val probe = JdbcTransactionProbe(
                 database.dataSource,
                 afterCommitFailure = commitFailure,
                 rollbackFailure = rollbackFailure,
@@ -184,7 +184,7 @@ class SqliteEventStoreRollbackTest :
                     val database = TestSqliteDatabase(tempdir().resolve("events.db"))
                     val created = pending(TestCreated("original"))
                     val commitFailure = SQLException("Commit did not execute")
-                    val probe = AppendConnectionProbe(
+                    val probe = JdbcTransactionProbe(
                         database.dataSource,
                         beforeCommitFailure = commitFailure,
                         rollbackFailure = rollbackFailure,
@@ -206,7 +206,7 @@ class SqliteEventStoreRollbackTest :
             .forEach { commitFailure ->
                 expect("a commit ${commitFailure.javaClass.simpleName} leaves the outcome unknown after rollback") {
                     val database = TestSqliteDatabase(tempdir().resolve("events.db"))
-                    val probe = AppendConnectionProbe(database.dataSource, beforeCommitFailure = commitFailure)
+                    val probe = JdbcTransactionProbe(database.dataSource, beforeCommitFailure = commitFailure)
                     val store = testEventStore(probe)
 
                     val failure = shouldThrow<UnknownCommitOutcomeException> {
@@ -223,7 +223,7 @@ class SqliteEventStoreRollbackTest :
         expect("a JVM error from commit escapes unchanged and cleanup does not restore auto-commit") {
             val database = TestSqliteDatabase(tempdir().resolve("events.db"))
             val commitError = LinkageError("Commit did not execute")
-            val probe = AppendConnectionProbe(database.dataSource, beforeCommitFailure = commitError)
+            val probe = JdbcTransactionProbe(database.dataSource, beforeCommitFailure = commitError)
             val store = testEventStore(probe)
             val resourcesBefore = TransactionSynchronizationManager.getResourceMap().toMap()
 
@@ -247,7 +247,7 @@ class SqliteEventStoreRollbackTest :
                 val created = pending(TestCreated("original"))
                 val commitError = LinkageError("Commit acknowledgement failed")
                 val rollbackFailure = createRollbackFailure(commitError)
-                val probe = AppendConnectionProbe(
+                val probe = JdbcTransactionProbe(
                     database.dataSource,
                     afterCommitFailure = commitError,
                     rollbackFailure = rollbackFailure,
@@ -271,7 +271,7 @@ class SqliteEventStoreRollbackTest :
         expect("a JVM error from mismatch rollback escapes unchanged and cleanup does not restore auto-commit") {
             val database = TestSqliteDatabase(tempdir().resolve("events.db"))
             val rollbackError = LinkageError("Rollback did not execute")
-            val probe = AppendConnectionProbe(database.dataSource, rollbackFailure = rollbackError)
+            val probe = JdbcTransactionProbe(database.dataSource, rollbackFailure = rollbackError)
             val store = testEventStore(probe)
 
             val failure = shouldThrow<LinkageError> {
@@ -317,42 +317,3 @@ class SqliteEventStoreRollbackTest :
                 AppendResult.Appended(StreamRevision(2))
         }
     })
-
-private class AppendConnectionProbe(
-    private val delegate: DataSource,
-    private val afterCommitFailure: Throwable? = null,
-    private val rollbackFailure: Throwable? = null,
-    private val beforeCommitFailure: Throwable? = null,
-) : DataSource by delegate {
-    private val operations = mutableListOf<String>()
-    val calls: List<String> get() = operations.toList()
-
-    override fun getConnection(): Connection {
-        val connection = delegate.connection
-        operations += "open"
-        return object : Connection by connection {
-            override fun setAutoCommit(autoCommit: Boolean) {
-                operations += "autoCommit=$autoCommit"
-                connection.autoCommit = autoCommit
-            }
-
-            override fun commit() {
-                operations += "commit"
-                beforeCommitFailure?.let { throw it }
-                connection.commit()
-                afterCommitFailure?.let { throw it }
-            }
-
-            override fun rollback() {
-                operations += "rollback"
-                rollbackFailure?.let { throw it }
-                connection.rollback()
-            }
-
-            override fun close() {
-                operations += "close"
-                connection.close()
-            }
-        }
-    }
-}

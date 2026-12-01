@@ -7,6 +7,7 @@ import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
 import fairshare.infrastructure.persistence.events.EncodedEvent
 import fairshare.infrastructure.persistence.events.EventCodec
+import fairshare.infrastructure.persistence.sqlite.TestSqliteDatabase
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.nulls.shouldNotBeNull

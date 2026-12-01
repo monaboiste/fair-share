@@ -1,8 +1,8 @@
-package fairshare.infrastructure.persistence.sqlite.events
-
-import fairshare.infrastructure.persistence.sqlite.SqliteEventSchema
+package fairshare.infrastructure.persistence.sqlite
 import fairshare.infrastructure.persistence.sqlite.config.SqliteConfiguration
 import fairshare.infrastructure.persistence.sqlite.config.SqliteProperties
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
+import org.springframework.transaction.support.TransactionTemplate
 import org.sqlite.SQLiteConfig
 import org.sqlite.SQLiteDataSource
 import java.io.File
@@ -28,6 +28,12 @@ internal class TestSqliteDatabase(
     }
 
     fun newDataSource(): DataSource = configuration.dataSource(properties)
+
+    fun jdbc(source: DataSource = dataSource): NamedParameterJdbcTemplate =
+        configuration.namedParameterJdbcTemplate(source)
+
+    fun transactions(source: DataSource = dataSource): TransactionTemplate =
+        configuration.transactionTemplate(configuration.transactionManager(source))
 
     fun initializeSchema() = SqliteEventSchema.initialize(dataSource)
 
