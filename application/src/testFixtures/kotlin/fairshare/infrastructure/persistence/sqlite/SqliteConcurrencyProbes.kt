@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.springframework.jdbc.datasource.DelegatingDataSource
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.ResultSet
@@ -22,7 +23,7 @@ private const val TIMEOUT_SECONDS = 10L
 internal class ConnectionRendezvous(parties: Int) {
     private val peers = CyclicBarrier(parties)
 
-    fun wrap(source: DataSource): DataSource = object : DataSource by source {
+    fun wrap(source: DataSource): DataSource = object : DelegatingDataSource(source) {
         override fun getConnection(): Connection {
             peers.await(TIMEOUT_SECONDS, SECONDS)
             return source.connection
@@ -30,7 +31,7 @@ internal class ConnectionRendezvous(parties: Int) {
     }
 }
 
-internal class PausedSnapshotDataSource(private val source: DataSource) : DataSource by source {
+internal class PausedSnapshotDataSource(private val source: DataSource) : DelegatingDataSource(source) {
     private val paused = AtomicBoolean()
     private val snapshotStarted = CountDownLatch(1)
     private val resume = CountDownLatch(1)
@@ -69,11 +70,13 @@ internal class PausedSnapshotDataSource(private val source: DataSource) : DataSo
             override fun createStatement(): Statement {
                 val statement = connection.createStatement()
                 return object : Statement by statement {
+                    @Suppress("SqlSourceToSinkFlow")
                     override fun executeQuery(sql: String): ResultSet = track(statement.executeQuery(sql))
                 }
             }
 
             override fun prepareStatement(sql: String): PreparedStatement {
+                @Suppress("SqlSourceToSinkFlow")
                 val statement = connection.prepareStatement(sql)
                 return object : PreparedStatement by statement {
                     override fun executeQuery(): ResultSet = track(statement.executeQuery())
@@ -84,6 +87,7 @@ internal class PausedSnapshotDataSource(private val source: DataSource) : DataSo
 
     private fun track(rows: ResultSet): ResultSet {
         queries.incrementAndGet()
+        @Suppress("JavaDefaultMethodsNotOverriddenByDelegation")
         return object : ResultSet by rows {
             override fun next(): Boolean {
                 val hasNext = rows.next()
