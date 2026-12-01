@@ -11,7 +11,7 @@ import fairshare.domain.groups.Group
 import fairshare.domain.groups.GroupId
 import fairshare.domain.money.Currency
 import org.springframework.transaction.TransactionSystemException
-import org.springframework.transaction.support.TransactionTemplate
+import org.springframework.transaction.support.TransactionOperations
 import java.time.Clock
 
 /** The caller's validated inputs for a new Group. */
@@ -21,7 +21,7 @@ public data class EstablishGroupCommand(val displayName: DisplayName, val settle
 public class EstablishGroup(
     private val appendEvents: AppendEvents,
     private val projector: GroupReadModelProjector,
-    private val transactions: TransactionTemplate,
+    private val tx: TransactionOperations,
     private val clock: Clock,
     private val newGroupId: () -> GroupId,
     private val newEventId: () -> EventId,
@@ -34,6 +34,7 @@ public class EstablishGroup(
      */
     public operator fun invoke(command: EstablishGroupCommand): GroupId {
         rejectAmbientTransaction()
+
         val group = Group.establish(
             id = newGroupId(),
             displayName = command.displayName,
@@ -45,11 +46,7 @@ public class EstablishGroup(
         val streamId = StreamId(group.id.value)
 
         return try {
-            transactions.execute { status ->
-                check(status.isNewTransaction && !transactions.isReadOnly) {
-                    "Group writes require a new physical writable transaction"
-                }
-
+            tx.execute { status ->
                 when (val append = writePort { appendEvents.append(streamId, group.revision, batch) }) {
                     is AppendResult.Appended -> {
                         writePort { projector.project(group.id, append.revision, events) }
