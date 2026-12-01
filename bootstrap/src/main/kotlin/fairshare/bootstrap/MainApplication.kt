@@ -1,12 +1,13 @@
 package fairshare.bootstrap
 
+import fairshare.application.groups.GroupConfiguration
 import fairshare.infrastructure.persistence.PersistenceConfiguration
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
 import org.springframework.context.annotation.Import
 
 @SpringBootApplication(proxyBeanMethods = false)
-@Import(ClockConfiguration::class, PersistenceConfiguration::class)
+@Import(ClockConfiguration::class, GroupConfiguration::class, PersistenceConfiguration::class)
 class MainApplication
 
 @Suppress("SpreadOperator")

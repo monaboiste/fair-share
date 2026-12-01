@@ -1,5 +1,6 @@
 package fairshare.application.groups.queries
 
+import fairshare.application.groups.GroupConfiguration.GetGroupConfig
 import fairshare.application.groups.GroupNotFoundException
 import fairshare.application.groups.GroupResult
 import fairshare.application.groups.GroupRevision
@@ -18,21 +19,20 @@ import org.springframework.transaction.support.TransactionTemplate
 
 class GetGroupTest :
     BehaviorSpec({
-        val groupId = GroupId("00000000-0000-0000-0000-000000000001")
-
         given("a committed Group view") {
+            val groupId = groupId()
+            val snapshot = GroupResult(groupId, DisplayName("Weekend trip"), Currency.of("PLN"), GroupRevision(17))
+            val reads = mutableListOf<GroupId>()
+            val loadGroupView = LoadGroupView { id ->
+                reads += id
+                snapshot
+            }
+            val getGroup = GetGroupConfig().getGroup(loadGroupView)
+
             `when`("the Group is requested") {
+                val result = getGroup(groupId)
+
                 then("the addressed view is loaded once and returned unchanged") {
-                    val snapshot =
-                        GroupResult(groupId, DisplayName("Weekend trip"), Currency.of("PLN"), GroupRevision(17))
-                    val reads = mutableListOf<GroupId>()
-                    val get = GetGroup { id ->
-                        reads += id
-                        snapshot
-                    }
-
-                    val result = get(groupId)
-
                     result shouldBeSameInstanceAs snapshot
                     reads shouldBe listOf(groupId)
                 }
@@ -40,43 +40,53 @@ class GetGroupTest :
         }
 
         given("no committed view for the Group") {
-            `when`("the Group is requested") {
-                then("the requested Group is reported as missing") {
-                    val get = GetGroup { null }
+            val groupId = groupId()
+            val getGroup = GetGroupConfig().getGroup { null }
 
-                    shouldThrow<GroupNotFoundException> { get(groupId) }.groupId shouldBe groupId
+            `when`("the Group is requested") {
+                val failure = shouldThrow<GroupNotFoundException> { getGroup(groupId) }
+
+                then("the requested Group is reported as missing") {
+                    failure.groupId shouldBe groupId
                 }
             }
         }
 
         given("a view port that fails to load the Group") {
-            `when`("the Group is requested") {
-                then("the original technical failure propagates rather than being treated as absence") {
-                    val failure = IllegalStateException("inconsistent Group view")
-                    val get = GetGroup { throw failure }
+            val groupId = groupId()
+            val failure = IllegalStateException("inconsistent Group view")
+            val getGroup = GetGroupConfig().getGroup { throw failure }
 
-                    shouldThrow<IllegalStateException> { get(groupId) } shouldBeSameInstanceAs failure
+            `when`("the Group is requested") {
+                val thrown = shouldThrow<IllegalStateException> { getGroup(groupId) }
+
+                then("the original technical failure propagates rather than being treated as absence") {
+                    thrown shouldBeSameInstanceAs failure
                 }
             }
         }
 
-        given("an ambient transaction") {
-            `when`("the Group is requested within that transaction") {
+        given("an ambient transaction template and a Group view port") {
+            val groupId = groupId()
+            val manager = RecordingTransactionManager()
+            val transactions = TransactionTemplate(manager)
+            val reads = mutableListOf<GroupId>()
+            val getGroup = GetGroupConfig().getGroup { id ->
+                reads += id
+                null
+            }
+
+            `when`("the Group is requested within an ambient transaction") {
+                transactions.executeWithoutResult {
+                    shouldThrow<IllegalStateException> { getGroup(groupId) }
+                }
+
                 then("the query is rejected before loading the view") {
-                    val manager = RecordingTransactionManager()
-                    val reads = mutableListOf<GroupId>()
-                    val get = GetGroup { id ->
-                        reads += id
-                        null
-                    }
-
-                    TransactionTemplate(manager).executeWithoutResult {
-                        shouldThrow<IllegalStateException> { get(groupId) }
-                    }
-
                     reads.shouldBeEmpty()
                     manager.operations shouldBe listOf(BEGIN, COMMIT)
                 }
             }
         }
     })
+
+private fun groupId(): GroupId = GroupId("00000000-0000-0000-0000-000000000001")

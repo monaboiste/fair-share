@@ -4,11 +4,12 @@ import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.AbstractPlatformTransactionManager
 import org.springframework.transaction.support.DefaultTransactionStatus
 
-internal class RecordingTransactionManager(
+/** Records physical transaction attempts without a backing resource, optionally failing commit or rollback. */
+class RecordingTransactionManager(
     private val commitFailure: RuntimeException? = null,
     private val rollbackFailure: RuntimeException? = null,
-    private val onOperation: (Operation) -> Unit = {},
 ) : AbstractPlatformTransactionManager() {
+    /** A transaction operation attempted by the manager. */
     enum class Operation {
         BEGIN,
         COMMIT,
@@ -16,26 +17,23 @@ internal class RecordingTransactionManager(
     }
 
     private val recordedOperations = mutableListOf<Operation>()
+
+    /** A snapshot of the attempted operations in call order. */
     val operations: List<Operation> get() = recordedOperations.toList()
 
     override fun doGetTransaction(): Any = Any()
 
     override fun doBegin(transaction: Any, definition: TransactionDefinition) {
-        record(Operation.BEGIN)
+        recordedOperations += Operation.BEGIN
     }
 
     override fun doCommit(status: DefaultTransactionStatus) {
-        record(Operation.COMMIT)
+        recordedOperations += Operation.COMMIT
         commitFailure?.let { throw it }
     }
 
     override fun doRollback(status: DefaultTransactionStatus) {
-        record(Operation.ROLLBACK)
+        recordedOperations += Operation.ROLLBACK
         rollbackFailure?.let { throw it }
-    }
-
-    private fun record(operation: Operation) {
-        recordedOperations += operation
-        onOperation(operation)
     }
 }
