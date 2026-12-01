@@ -1,5 +1,5 @@
 **
-!bootstrap/
-!bootstrap/build/
-!bootstrap/build/libs/
-!bootstrap/build/libs/fair-share.jar
+!application/
+!application/build/
+!application/build/libs/
+!application/build/libs/fair-share.jar

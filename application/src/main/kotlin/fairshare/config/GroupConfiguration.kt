@@ -1,4 +1,4 @@
-package fairshare.application.groups
+package fairshare.config
 
 import fairshare.application.events.commands.AppendEvents
 import fairshare.application.groups.commands.EstablishGroup

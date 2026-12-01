@@ -1,7 +1,7 @@
 package fairshare.infrastructure.rest.groups
 
-import fairshare.application.groups.GroupConfiguration.EstablishGroupConfig
-import fairshare.application.groups.GroupConfiguration.GetGroupConfig
+import fairshare.config.GroupConfiguration.EstablishGroupConfig
+import fairshare.config.GroupConfiguration.GetGroupConfig
 import fairshare.infrastructure.persistence.PersistenceConfiguration
 import fairshare.infrastructure.persistence.PersistenceTestConfiguration
 import fairshare.infrastructure.rest.config.RestMvcTestConfiguration

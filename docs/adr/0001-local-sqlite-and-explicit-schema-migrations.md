@@ -5,7 +5,7 @@ deployment model without weakening read-after-write across processes: a fresh re
 commit or later, while an in-flight read may see the previous complete snapshot. Network filesystems and multi-host
 deployments are unsupported.
 
-Liquibase owns the schema, with one changelog in `infrastructure` shared by the Gradle migration task and persistence
+Liquibase owns the schema, with one changelog in `application` shared by the Gradle migration task and persistence
 integration tests. Run migrations explicitly with all backend processes stopped, then start the matching application
 version. Keeping DDL out of startup avoids concurrent application instances changing their shared database and keeps
 Liquibase out of the application runtime. Rolling schema upgrades are unsupported. A migration that invalidates

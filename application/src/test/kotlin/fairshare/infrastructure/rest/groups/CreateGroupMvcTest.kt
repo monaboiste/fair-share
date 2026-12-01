@@ -1,6 +1,6 @@
 package fairshare.infrastructure.rest.groups
 
-import fairshare.application.groups.GroupConfiguration.EstablishGroupConfig
+import fairshare.config.GroupConfiguration.EstablishGroupConfig
 import fairshare.domain.groups.GroupId
 import fairshare.infrastructure.persistence.PersistenceConfiguration
 import fairshare.infrastructure.persistence.PersistenceTestConfiguration
