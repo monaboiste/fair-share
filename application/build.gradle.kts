@@ -2,7 +2,6 @@ plugins {
     id("fairshare.kotlin.jvm-library-conventions")
     id("fairshare.quality.conventions")
     id("fairshare.testing.fixture-conventions")
-    kotlin("plugin.spring")
 }
 
 group = "fairshare.application"
@@ -15,5 +14,4 @@ dependencies {
 
     testFixturesApi(project(":domain"))
     testFixturesApi("org.springframework:spring-tx")
-    testImplementation(kotlin("test"))
 }
