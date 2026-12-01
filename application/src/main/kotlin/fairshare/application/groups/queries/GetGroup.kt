@@ -1,7 +1,6 @@
 package fairshare.application.groups.queries
 
 import fairshare.application.groups.GroupNotFoundException
-import fairshare.application.transactions.rejectAmbientTransaction
 import fairshare.domain.groups.GroupId
 
 /** Returns one fresh committed Group view without loading its event history. */
@@ -12,8 +11,6 @@ public class GetGroup(private val loadGroupView: LoadGroupView) {
      * @throws GroupNotFoundException if the Group is absent.
      * @throws IllegalStateException if called within an ambient transaction.
      */
-    public operator fun invoke(groupId: GroupId): GroupView {
-        rejectAmbientTransaction()
-        return loadGroupView.load(groupId) ?: throw GroupNotFoundException(groupId)
-    }
+    public operator fun invoke(groupId: GroupId): GroupView =
+        loadGroupView.load(groupId) ?: throw GroupNotFoundException(groupId)
 }
