@@ -1,9 +1,9 @@
 # Materialize Group views in the event commit transaction
 
 Keep the Group event stream authoritative. `GetGroup` reads the materialized Group view through the application-owned
-`LoadGroupView` port, without reconstructing the aggregate or loading events. Synchronous projection makes reads
-independent of history length without introducing asynchronous lag. The trade-off is an extra write in every Group event
-commit and a recovery procedure for derived data.
+`LoadGroupView` port. Both use the query-owned `GroupView`, without reconstructing the aggregate or loading events.
+Synchronous projection makes reads independent of history length without introducing asynchronous lag. The trade-off is
+an extra write in every Group event commit and a recovery procedure for derived data.
 
 ## Commands and queries
 
@@ -18,16 +18,14 @@ commit and a recovery procedure for derived data.
   transaction against the same data source. There is no production Group append-only entry point. Shared writers,
   generic command pipelines, event dispatch, and asynchronous projection are deferred until concrete use cases need
   them.
-- The projector consumes the Group ID, ordered Group domain events, and the revision assigned to the whole appended
-  batch. It interprets recorded facts, not command results or snapshots built by commands. A `GroupEstablished` event
-  inserts the initial view; an unexpected existing view fails rather than being overwritten. Future incremental
-  projections must treat a missing row or unexpected previous revision as inconsistent rather than silently repairing
-  it.
-- Commands and `GetGroup` return the shared application-owned `GroupResult`, exposing the Group fields alongside a
-  positive `GroupRevision`. After successful transaction completion, commands construct their result from the locally
-  derived aggregate state and assigned revision, without a reload. No-ops skip both writes and use the verified loaded
-  revision. REST maps the result to the body and ETag. See [ADR 0005](0005-group-revision-etags-and-no-op-writes.md) for
-  no-op and HTTP semantics.
+- The projector consumes the Group ID, ordered Group domain events, and the positive `StreamRevision` assigned to the
+  whole appended batch. It interprets recorded facts, not command outcomes or snapshots built by commands. A
+  `GroupEstablished` event inserts the initial view; an unexpected existing view fails rather than being overwritten.
+  Future incremental projections must treat a missing row or unexpected previous revision as inconsistent rather than
+  silently repairing it.
+- Commands return independent outcomes without reloading the projection. `GroupView` exposes the committed Group fields
+  and their positive stream revision. For GET, REST maps this view to the body and ETag. See
+  [ADR 0005](0005-group-revision-etags-and-no-op-writes.md) for no-op and HTTP semantics.
 - SQLite reads the view and checks stream-header existence and revision in the same SQL statement. Neither present means
   not found; one present or different revisions means internal consistency failure. Reject ambient transactions for
   normal query loads so an earlier snapshot cannot be reused. A read racing a commit sees one complete old or new state;

@@ -1,6 +1,6 @@
 package fairshare.application.groups.commands
 
-import fairshare.application.groups.GroupRevision
+import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.GroupEvent
 import fairshare.domain.groups.GroupId
 
@@ -9,7 +9,7 @@ import fairshare.domain.groups.GroupId
  */
 public fun interface GroupReadModelProjector {
     /**
-     * Projects the nonempty, ordered [events] just appended for [groupId] at the assigned batch [revision].
+     * Projects the nonempty, ordered [events] just appended for [groupId] at their assigned positive stream [revision].
      *
      * **Implementation requirements:**
      *
@@ -19,5 +19,5 @@ public fun interface GroupReadModelProjector {
      * - Interpret recorded facts without re-running command rules or modifying event history.
      * - Fail on unsupported batches or inconsistent projection state; propagate failures so the caller can roll back.
      */
-    public fun project(groupId: GroupId, revision: GroupRevision, events: List<GroupEvent>)
+    public fun project(groupId: GroupId, revision: StreamRevision, events: List<GroupEvent>)
 }

@@ -6,6 +6,8 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import java.util.Base64
+import java.util.UUID
 
 class CreateGroupTest :
     BehaviorSpec({
@@ -21,17 +23,14 @@ class CreateGroupTest :
             `when`("I create a group for the trip") {
                 val created = fairShare.createGroup(group)
 
-                then("The group is created with my preferences") {
+                then("I receive the Group identifier and Location but no validator") {
                     withClue(created.rawBody) {
                         created.statusCode shouldBe 201
                     }
 
-                    val createdGroup = created.body.shouldNotBeNull()
-
-                    createdGroup.groupId.isNotBlank() shouldBe true
-                    createdGroup.displayName shouldBe group.displayName
-                    createdGroup.settlementCurrency shouldBe group.settlementCurrency
-                    createdGroup.participants shouldBe emptyList()
+                    val groupId = created.body.shouldNotBeNull().groupId
+                    UUID.fromString(groupId).toString() shouldBe groupId
+                    created.headers.firstValue("Location").orElse(null) shouldBe "/groups/$groupId"
                 }
 
                 then("I can access my newly created group") {
@@ -43,11 +42,14 @@ class CreateGroupTest :
                         fetched.statusCode shouldBe 200
                     }
 
-                    fetched.body.shouldNotBeNull() shouldBe
-                        created.body.shouldNotBeNull()
+                    val groupId = created.body.shouldNotBeNull().groupId
+                    val view = fetched.body.shouldNotBeNull()
+                    view.groupId shouldBe groupId
+                    view.displayName shouldBe group.displayName
+                    view.settlementCurrency shouldBe group.settlementCurrency
 
-                    fetched.headers.firstValue("ETag").orElse(null) shouldBe
-                        created.headers.firstValue("ETag").orElse(null).shouldNotBeNull()
+                    val encodedId = Base64.getUrlEncoder().withoutPadding().encodeToString(groupId.encodeToByteArray())
+                    fetched.headers.firstValue("ETag").orElse(null) shouldBe "\"g1.$encodedId.1\""
                 }
             }
         }
