@@ -1,6 +1,7 @@
 package fairshare.infrastructure.rest.groups
 
 import fairshare.application.groups.GroupConfiguration.EstablishGroupConfig
+import fairshare.domain.groups.GroupId
 import fairshare.infrastructure.persistence.PersistenceConfiguration
 import fairshare.infrastructure.persistence.PersistenceTestConfiguration
 import fairshare.infrastructure.rest.config.RestMvcTestConfiguration
@@ -18,6 +19,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.test.context.ContextConfiguration
+import org.springframework.test.json.JsonCompareMode
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.post
 import java.time.Clock
@@ -64,33 +66,20 @@ class CreateGroupMvcTest : BehaviorSpec() {
                     content = body
                 }
 
-                then("the response contains the initial representation, its Location, and a strong ETag") {
+                then("the response contains only the Group identifier and its Location, without an ETag") {
                     creation.andExpect { status { isCreated() } }
-                    val groupId = creation.andReturn().response.groupId()
+                    val groupId = GroupId(creation.andReturn().response.groupId())
 
                     creation.andExpect {
-                        header { string(HttpHeaders.LOCATION, "/groups/$groupId") }
+                        content {
+                            contentTypeCompatibleWith(MediaType.APPLICATION_JSON)
+                            json("""{"groupId":"${groupId.value}"}""", JsonCompareMode.STRICT)
+                        }
+                        header {
+                            string(HttpHeaders.LOCATION, "/groups/${groupId.value}")
+                            doesNotExist(HttpHeaders.ETAG)
+                        }
                     }
-                        .expectInitialGroupTag(groupId)
-                        .expectGroupSnapshot(groupId, "Weekend trip", "PLN")
-                }
-            }
-        }
-
-        given("a display name containing a supplementary Unicode character") {
-            val body = """{"displayName":"Trip \uD83D\uDE80","settlementCurrency":"PLN"}"""
-
-            `when`("the Group is created") {
-                val creation = mvc.post("/groups") {
-                    contentType = MediaType.APPLICATION_JSON
-                    content = body
-                }
-
-                then("the character is preserved in the representation") {
-                    creation.andExpect { status { isCreated() } }
-                    val groupId = creation.andReturn().response.groupId()
-
-                    creation.expectGroupSnapshot(groupId, "Trip 🚀", "PLN")
                 }
             }
         }

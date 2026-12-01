@@ -1,7 +1,8 @@
 package fairshare.infrastructure.rest.groups
 
-import fairshare.application.groups.GroupRevision
+import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.GroupId
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.matchers.shouldBe
 import java.util.Base64
@@ -13,7 +14,7 @@ class GroupTagCodecTest :
         val encodedId = base64Url(canonicalId)
 
         expect("each Group and positive revision round-trip through one stable strong tag") {
-            for (revision in listOf(GroupRevision(1), GroupRevision(Long.MAX_VALUE))) {
+            for (revision in listOf(StreamRevision(1), StreamRevision(Long.MAX_VALUE))) {
                 val tag = GroupTagCodec.encode(groupId, revision)
 
                 tag shouldBe "\"g1.$encodedId.${revision.value}\""
@@ -25,13 +26,17 @@ class GroupTagCodecTest :
 
         expect("different Groups never share a tag for the same revision") {
             val otherGroup = GroupId("12345678-9abc-def0-1234-56789abcdef1")
-            val revision = GroupRevision(1)
+            val revision = StreamRevision(1)
 
             (GroupTagCodec.encode(groupId, revision) == GroupTagCodec.encode(otherGroup, revision)) shouldBe false
         }
 
+        expect("a stream that has not been created cannot provide a Group tag") {
+            shouldThrow<IllegalArgumentException> { GroupTagCodec.encode(groupId, StreamRevision.INITIAL) }
+        }
+
         expect("only one standalone strong supported Group tag is recognized") {
-            val tag = GroupTagCodec.encode(groupId, GroupRevision(1))
+            val tag = GroupTagCodec.encode(groupId, StreamRevision(1))
             val unsupportedTags = listOf("", " ", "*", "W/$tag", "$tag, $tag", " $tag", "$tag ", "\"g2.$encodedId.1\"")
 
             unsupportedTags.forEach { GroupTagCodec.decode(it) shouldBe null }

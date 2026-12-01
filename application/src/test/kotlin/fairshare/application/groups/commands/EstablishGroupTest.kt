@@ -4,7 +4,6 @@ import fairshare.application.events.commands.AppendEvents
 import fairshare.application.events.commands.AppendResult
 import fairshare.application.events.commands.RecordingAppendEvents
 import fairshare.application.groups.GroupConfiguration.EstablishGroupConfig
-import fairshare.application.groups.GroupRevision
 import fairshare.application.transactions.RecordingTransactionManager
 import fairshare.application.transactions.RecordingTransactionManager.Operation
 import fairshare.application.transactions.RecordingTransactionManager.Operation.BEGIN
@@ -42,7 +41,8 @@ class EstablishGroupTest :
             val eventId = EventId(UUID(0, 2))
             val recordedAt = Instant.parse("2026-06-02T00:15:00Z")
             val clock = Clock.fixed(recordedAt, ZoneOffset.UTC)
-            val appendEvents = RecordingAppendEvents { AppendResult.Appended(StreamRevision(7)) }
+            val assignedRevision = StreamRevision(7)
+            val appendEvents = RecordingAppendEvents { AppendResult.Appended(assignedRevision) }
             val projector = RecordingGroupReadModelProjector()
             val manager = RecordingTransactionManager()
             val transactions = TransactionTemplate(manager)
@@ -51,21 +51,18 @@ class EstablishGroupTest :
             `when`("the Group is established") {
                 val established = establishGroup(command)
 
-                then("it returns the committed Group and projects the exact fact it appends at the assigned revision") {
+                then("it returns the committed Group ID and projects the fact at the assigned revision") {
                     val (name, currency) = command
-                    established.groupId shouldBe groupId
-                    established.displayName shouldBe name
-                    established.settlementCurrency shouldBe currency
-                    established.revision.value shouldBe 7L
+                    established shouldBe groupId
 
                     val append = appendEvents.invocations.single()
-                    append.streamId shouldBe StreamId(groupId.value)
+                    append.streamId shouldBe StreamId(established.value)
                     append.expectedRevision shouldBe StreamRevision.INITIAL
                     append.events shouldBe listOf(PendingEvent(eventId, recordedAt, GroupEstablished(name, currency)))
 
                     val projection = projector.invocations.single()
-                    projection.groupId shouldBe groupId
-                    projection.revision shouldBe GroupRevision(7)
+                    projection.groupId shouldBe established
+                    projection.revision shouldBe assignedRevision
                     projection.events.single() shouldBeSameInstanceAs append.events.single().payload
                     manager.operations shouldBe listOf(BEGIN, COMMIT)
                 }

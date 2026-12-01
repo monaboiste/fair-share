@@ -1,7 +1,7 @@
 package fairshare.infrastructure.rest.groups.api
 
 import fairshare.infrastructure.rest.groups.model.CreateGroupRequest
-import fairshare.infrastructure.rest.groups.model.GroupResponse
+import fairshare.infrastructure.rest.groups.model.CreateGroupResponse
 import jakarta.validation.Valid
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -14,5 +14,5 @@ internal interface CreateGroupApi {
         consumes = [MediaType.APPLICATION_JSON_VALUE],
         produces = [MediaType.APPLICATION_JSON_VALUE],
     )
-    fun create(@Valid @RequestBody request: CreateGroupRequest): ResponseEntity<GroupResponse>
+    fun create(@Valid @RequestBody request: CreateGroupRequest): ResponseEntity<CreateGroupResponse>
 }

@@ -1,9 +1,9 @@
 package fairshare.infrastructure.persistence.sqlite.groups
 
-import fairshare.application.groups.GroupResult
-import fairshare.application.groups.GroupRevision
 import fairshare.application.groups.commands.GroupReadModelProjector
+import fairshare.application.groups.queries.GroupView
 import fairshare.application.groups.queries.LoadGroupView
+import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupEstablished
 import fairshare.domain.groups.GroupEvent
@@ -20,7 +20,7 @@ internal class SqliteGroupViews(private val jdbc: NamedParameterJdbcTemplate) :
     LoadGroupView {
     private val dataSource = jdbc.requireSqliteDataSource()
 
-    override fun project(groupId: GroupId, revision: GroupRevision, events: List<GroupEvent>) {
+    override fun project(groupId: GroupId, revision: StreamRevision, events: List<GroupEvent>) {
         requireWritableTransaction(dataSource)
         val event = events.singleOrNull()
         check(event is GroupEstablished) { "Group projection requires a single GroupEstablished event" }
@@ -33,7 +33,7 @@ internal class SqliteGroupViews(private val jdbc: NamedParameterJdbcTemplate) :
         check(jdbc.update(SqliteGroupQueries.INSERT, parameters) == 1) { "Expected to insert exactly one Group view" }
     }
 
-    override fun load(groupId: GroupId): GroupResult? {
+    override fun load(groupId: GroupId): GroupView? {
         check(!TransactionSynchronizationManager.isActualTransactionActive()) {
             "Loading a Group view requires a fresh SQLite read outside an ambient transaction"
         }
@@ -42,7 +42,7 @@ internal class SqliteGroupViews(private val jdbc: NamedParameterJdbcTemplate) :
         }
     }
 
-    private fun readView(groupId: GroupId, row: ResultSet): GroupResult? {
+    private fun readView(groupId: GroupId, row: ResultSet): GroupView? {
         val streamRevision = row.readRevision("stream_revision")
         val viewRevision = row.readRevision("view_revision")
         check(viewRevision == streamRevision) {
@@ -51,7 +51,7 @@ internal class SqliteGroupViews(private val jdbc: NamedParameterJdbcTemplate) :
         val revision = viewRevision ?: return null
         val name = DisplayName(row.requiredText("display_name"))
         val currency = Currency.of(row.requiredText("currency"))
-        return GroupResult(groupId, name, currency, GroupRevision(revision))
+        return GroupView(groupId, name, currency, StreamRevision(revision))
     }
 
     private fun ResultSet.readRevision(column: String): Long? {

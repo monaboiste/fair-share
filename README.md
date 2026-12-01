@@ -29,8 +29,9 @@ and supplies production adapters and a clock. Application uses `spring-tx` for e
 domain stays framework-independent.
 
 `POST /groups` calls `EstablishGroup` with an `EstablishGroupCommand` to establish a named Group with an explicit
-Settlement currency. Follow the returned `Location` to read that Group with `GET`. Both operations are public. The Group
-ETag identifies a committed snapshot, not a credential. GET supports revalidation with `If-None-Match`.
+Settlement currency. It returns `201 Created`, a `Location` header, and a JSON object containing only `groupId`, with no
+ETag. Follow `Location` with GET to retrieve the Group representation and its strong ETag. Both operations are public.
+The ETag identifies a committed snapshot, not a credential. GET supports revalidation with `If-None-Match`.
 
 Give each REST operation its own controller and API interface. Declare the HTTP mapping on the interface and inject only
 that operation's application use case into its controller. Discover controllers through REST package component scanning.
@@ -39,20 +40,21 @@ verify the operation's specified error precedence.
 
 When establishing a Group, the application derives its initial state before opening a write transaction. The SQLite
 event store encodes the batch as versioned Protobuf before the conditional append. In the same transaction, the command
-projects the appended Group facts at the assigned revision. It constructs its result from the candidate state only after
-physical commit. Revisions count batches, with zero reserved for an expected missing stream; sequences count individual
-events within a stream. Revision mismatches and confirmed pre-commit failures leave the Group unchanged. A failed commit
-raises `UnknownCommitOutcomeException` and does not imply rollback. After a write returns `500` or loses its response,
-inspect current state before considering resubmission. Neither clients nor the backend should retry automatically.
+projects the appended Group facts at the assigned revision. It returns the generated Group ID only after physical
+commit, without reading back the projection. `StreamRevision` counts batches, with zero reserved for an expected missing
+stream; sequences count individual events within a stream. Revision mismatches and confirmed pre-commit failures leave
+the Group unchanged. A failed commit raises `UnknownCommitOutcomeException` and does not imply rollback. After a write
+returns `500` or loses its response, inspect current state before considering resubmission. Neither clients nor the
+backend should retry automatically.
 
 Loading event history is a command-side concern for aggregate reconstruction, not a user-facing query. Event history
 loads read metadata and ordered events in one snapshot, return `null` only for missing streams, and reject invalid
 history.
 
-`GetGroup` reads the view and stream revision in a single SQLite statement without replay. A fresh read after success
-sees that commit or a later one on any instance using the same local file. Matching revisions do not validate event
-payloads. See [the Group views ADR](docs/adr/0004-synchronous-group-views-with-offline-rebuild.md) for the consistency
-contract and planned offline rebuild.
+`GetGroup` returns a `GroupView` with its stream revision from a single SQLite statement, without replay. A fresh read
+after success sees that commit or a later one on any instance using the same local file. Matching revisions do not
+validate event payloads. See [the Group views ADR](docs/adr/0004-synchronous-group-views-with-offline-rebuild.md) for
+the consistency contract and planned offline rebuild.
 
 The SQLite transaction manager requires unpooled physical connections. It closes them without restoring auto-commit:
 restoring it after a failed rollback could commit partial writes. Rollback failures are suppressed on the original write

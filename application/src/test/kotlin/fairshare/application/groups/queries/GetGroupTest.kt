@@ -2,11 +2,10 @@ package fairshare.application.groups.queries
 
 import fairshare.application.groups.GroupConfiguration.GetGroupConfig
 import fairshare.application.groups.GroupNotFoundException
-import fairshare.application.groups.GroupResult
-import fairshare.application.groups.GroupRevision
 import fairshare.application.transactions.RecordingTransactionManager
 import fairshare.application.transactions.RecordingTransactionManager.Operation.BEGIN
 import fairshare.application.transactions.RecordingTransactionManager.Operation.COMMIT
+import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupId
 import fairshare.domain.money.Currency
@@ -21,7 +20,7 @@ class GetGroupTest :
     BehaviorSpec({
         given("a committed Group view") {
             val groupId = groupId()
-            val snapshot = GroupResult(groupId, DisplayName("Weekend trip"), Currency.of("PLN"), GroupRevision(17))
+            val snapshot = GroupView(groupId, DisplayName("Weekend trip"), Currency.of("PLN"), StreamRevision(17))
             val reads = mutableListOf<GroupId>()
             val loadGroupView = LoadGroupView { id ->
                 reads += id

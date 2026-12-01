@@ -11,10 +11,10 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 internal class GetGroupController(private val getGroup: GetGroup) : GetGroupApi {
     override fun get(groupId: GroupId): ResponseEntity<GroupResponse> {
-        val result = getGroup(groupId)
+        val view = getGroup(groupId)
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noCache().cachePrivate())
-            .eTag(GroupTagCodec.encode(result.groupId, result.revision))
-            .body(result.toResponse())
+            .eTag(GroupTagCodec.encode(view.groupId, view.revision))
+            .body(view.toResponse())
     }
 }

@@ -2,8 +2,6 @@ package fairshare.application.groups.commands
 
 import fairshare.application.events.commands.AppendEvents
 import fairshare.application.events.commands.AppendResult
-import fairshare.application.groups.GroupResult
-import fairshare.application.groups.GroupRevision
 import fairshare.application.transactions.rejectAmbientTransaction
 import fairshare.domain.events.EventId
 import fairshare.domain.events.PendingEvent
@@ -19,7 +17,7 @@ import java.time.Clock
 /** The caller's validated inputs for a new Group. */
 public data class EstablishGroupCommand(val displayName: DisplayName, val settlementCurrency: Currency)
 
-/** Establishes a Group and returns its initial committed view and revision. */
+/** Establishes a Group and returns its identifier only after the transaction commits successfully. */
 public class EstablishGroup(
     private val appendEvents: AppendEvents,
     private val projector: GroupReadModelProjector,
@@ -34,7 +32,7 @@ public class EstablishGroup(
      *
      * @throws IllegalStateException if called within an ambient transaction.
      */
-    public operator fun invoke(command: EstablishGroupCommand): GroupResult {
+    public operator fun invoke(command: EstablishGroupCommand): GroupId {
         rejectAmbientTransaction()
         val group = Group.establish(
             id = newGroupId(),
@@ -46,7 +44,7 @@ public class EstablishGroup(
         val batch = events.map { event -> PendingEvent(newEventId(), recordedAt, event) }
         val streamId = StreamId(group.id.value)
 
-        val revision = try {
+        return try {
             transactions.execute { status ->
                 check(status.isNewTransaction && !transactions.isReadOnly) {
                     "Group writes require a new physical writable transaction"
@@ -54,9 +52,8 @@ public class EstablishGroup(
 
                 when (val append = writePort { appendEvents.append(streamId, group.revision, batch) }) {
                     is AppendResult.Appended -> {
-                        val assignedRevision = GroupRevision(append.revision.value)
-                        writePort { projector.project(group.id, assignedRevision, events) }
-                        assignedRevision
+                        writePort { projector.project(group.id, append.revision, events) }
+                        group.id
                     }
 
                     AppendResult.RevisionMismatch -> {
@@ -70,8 +67,6 @@ public class EstablishGroup(
         } catch (failure: WritePortFailure) {
             throw failure.original
         } ?: throw GroupIdCollisionException(group.id)
-
-        return GroupResult(group.id, group.displayName, group.settlementCurrency, revision)
     }
 
     /**

@@ -18,32 +18,36 @@ internal class FairShareApiClient(
     private val groupsUrl = baseUrl.resolve("/groups")
     private val requestTimeout = Duration.ofSeconds(10)
 
-    fun createGroup(group: CreateGroupRequest): ApiResponse<GroupResponse> {
+    fun createGroup(group: CreateGroupRequest): ApiResponse<CreateGroupResponse> {
         val request = requestTo(groupsUrl)
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(jsonMapper.writeValueAsString(group)))
             .build()
-        return sendGroupRequest(request, expectedStatus = 201)
+        return sendGroupRequest(request, expectedStatus = 201, CreateGroupResponse::class.java)
     }
 
     fun getGroup(location: URI): ApiResponse<GroupResponse> =
-        sendGroupRequest(requestTo(location).GET().build(), expectedStatus = 200)
+        sendGroupRequest(requestTo(location).GET().build(), expectedStatus = 200, GroupResponse::class.java)
 
     private fun requestTo(uri: URI): HttpRequest.Builder = HttpRequest.newBuilder(uri).timeout(requestTimeout)
 
-    private fun sendGroupRequest(request: HttpRequest, expectedStatus: Int): ApiResponse<GroupResponse> {
+    private fun <T : Any> sendGroupRequest(
+        request: HttpRequest,
+        expectedStatus: Int,
+        bodyType: Class<T>,
+    ): ApiResponse<T> {
         val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
         val status = response.statusCode()
         val uri = response.uri()
         val rawBody = response.body()
-        val body = if (status == expectedStatus) decodeGroup(status, uri, rawBody) else null
+        val body = if (status == expectedStatus) decodeGroup(status, uri, rawBody, bodyType) else null
         return ApiResponse(status, uri, response.headers(), body, rawBody)
     }
 
-    private fun decodeGroup(status: Int, uri: URI, rawBody: String): GroupResponse {
-        val message = "Expected a group in HTTP $status from $uri: $rawBody"
-        val body: GroupResponse? = try {
-            jsonMapper.readValue(rawBody, GroupResponse::class.java)
+    private fun <T : Any> decodeGroup(status: Int, uri: URI, rawBody: String, bodyType: Class<T>): T {
+        val message = "Expected ${bodyType.simpleName} in HTTP $status from $uri: $rawBody"
+        val body: T? = try {
+            jsonMapper.readValue(rawBody, bodyType)
         } catch (cause: JacksonException) {
             throw IllegalStateException(message, cause)
         }

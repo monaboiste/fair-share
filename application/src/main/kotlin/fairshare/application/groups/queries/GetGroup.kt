@@ -1,7 +1,6 @@
 package fairshare.application.groups.queries
 
 import fairshare.application.groups.GroupNotFoundException
-import fairshare.application.groups.GroupResult
 import fairshare.application.transactions.rejectAmbientTransaction
 import fairshare.domain.groups.GroupId
 
@@ -13,7 +12,7 @@ public class GetGroup(private val loadGroupView: LoadGroupView) {
      * @throws GroupNotFoundException if the Group is absent.
      * @throws IllegalStateException if called within an ambient transaction.
      */
-    public operator fun invoke(groupId: GroupId): GroupResult {
+    public operator fun invoke(groupId: GroupId): GroupView {
         rejectAmbientTransaction()
         return loadGroupView.load(groupId) ?: throw GroupNotFoundException(groupId)
     }

@@ -65,17 +65,13 @@ class GetGroupMvcTest : BehaviorSpec() {
             val creation = establishWeekendTrip()
             val groupId = creation.groupId()
             val location = creation.getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
-            val tag = creation.getHeader(HttpHeaders.ETAG).shouldNotBeNull()
 
             `when`("its Location is requested without a validator") {
                 val response = mvc.get(location)
 
-                then("the same representation and ETag are returned with private revalidation") {
+                then("the Group representation and its initial ETag are returned with private revalidation") {
                     location shouldBe "/groups/$groupId"
-                    response.andExpect {
-                        status { isOk() }
-                        header { string(HttpHeaders.ETAG, tag) }
-                    }
+                    response.andExpect { status { isOk() } }
                         .expectInitialGroupTag(groupId)
                         .expectPrivateRevalidation()
                         .expectGroupSnapshot(groupId, "Weekend trip", "PLN")
@@ -83,10 +79,24 @@ class GetGroupMvcTest : BehaviorSpec() {
             }
         }
 
+        given("a Group created with a supplementary Unicode character in its display name") {
+            val creation = createGroup("""{"displayName":"Trip \uD83D\uDE80","settlementCurrency":"PLN"}""")
+            val groupId = creation.groupId()
+            val location = creation.getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
+
+            `when`("the Group representation is requested") {
+                val response = mvc.get(location)
+
+                then("the character is preserved in the display name") {
+                    response.andExpect { status { isOk() } }.expectGroupSnapshot(groupId, "Trip 🚀", "PLN")
+                }
+            }
+        }
+
         given("an established Group and its current validator") {
             val creation = establishWeekendTrip()
             val location = creation.getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
-            val tag = creation.getHeader(HttpHeaders.ETAG).shouldNotBeNull()
+            val tag = getCurrentTag(location)
 
             `when`("the Group is requested with the current validator") {
                 val response = mvc.get(location) {
@@ -102,7 +112,7 @@ class GetGroupMvcTest : BehaviorSpec() {
         given("an established Group and a list containing a weak form of its current validator") {
             val creation = establishWeekendTrip()
             val location = creation.getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
-            val tag = creation.getHeader(HttpHeaders.ETAG).shouldNotBeNull()
+            val tag = getCurrentTag(location)
             val tagList = "\"another\", W/$tag"
 
             `when`("the Group is requested with that list of validators") {
@@ -120,7 +130,7 @@ class GetGroupMvcTest : BehaviorSpec() {
             val creation = establishWeekendTrip()
             val groupId = creation.groupId()
             val location = creation.getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
-            val tag = creation.getHeader(HttpHeaders.ETAG).shouldNotBeNull()
+            val tag = getCurrentTag(location)
             val validator = "\"another\""
 
             `when`("the Group is requested with the nonmatching validator") {
@@ -184,12 +194,18 @@ class GetGroupMvcTest : BehaviorSpec() {
         }
     }
 
-    private fun establishWeekendTrip(): MockHttpServletResponse = mvc.post("/groups") {
+    private fun establishWeekendTrip(): MockHttpServletResponse = createGroup(WEEKEND_TRIP_BODY)
+
+    private fun createGroup(body: String): MockHttpServletResponse = mvc.post("/groups") {
         contentType = MediaType.APPLICATION_JSON
-        content = WEEKEND_TRIP_BODY
+        content = body
     }
         .andExpect { status { isCreated() } }
         .andReturn().response
+
+    private fun getCurrentTag(location: String): String = mvc.get(location)
+        .andExpect { status { isOk() } }
+        .andReturn().response.getHeader(HttpHeaders.ETAG).shouldNotBeNull()
 
     private fun ResultActionsDsl.expectNotModified(currentTag: String): ResultActionsDsl = andExpect {
         status { isNotModified() }
