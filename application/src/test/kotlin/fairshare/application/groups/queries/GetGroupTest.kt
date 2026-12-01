@@ -15,7 +15,9 @@ class GetGroupTest :
     BehaviorSpec({
         given("a committed Group view") {
             val groupId = groupId()
-            val snapshot = GroupView(groupId, DisplayName("Weekend trip"), Currency.of("PLN"), StreamRevision(17))
+            val name = DisplayName("Weekend trip")
+            val revision = StreamRevision(17)
+            val snapshot = GroupView(groupId, name, Currency.of("PLN"), revision)
             val reads = mutableListOf<GroupId>()
             val loadGroupView = LoadGroupView { id ->
                 reads += id
@@ -28,6 +30,8 @@ class GetGroupTest :
 
                 then("the addressed view is loaded once and returned unchanged") {
                     result shouldBeSameInstanceAs snapshot
+                    result.displayName shouldBe name
+                    result.revision shouldBe revision
                     reads shouldBe listOf(groupId)
                 }
             }

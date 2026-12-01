@@ -1,6 +1,5 @@
 package fairshare.application.groups.commands
 
-import fairshare.application.events.commands.AppendEvents
 import fairshare.application.events.commands.AppendResult
 import fairshare.application.events.commands.RecordingAppendEvents
 import fairshare.application.groups.GroupConfiguration.EstablishGroupConfig
@@ -9,13 +8,10 @@ import fairshare.application.transactions.RecordingTransactionManager.Operation
 import fairshare.application.transactions.RecordingTransactionManager.Operation.BEGIN
 import fairshare.application.transactions.RecordingTransactionManager.Operation.COMMIT
 import fairshare.application.transactions.RecordingTransactionManager.Operation.ROLLBACK
-import fairshare.domain.events.EventId
-import fairshare.domain.events.PendingEvent
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupEstablished
-import fairshare.domain.groups.GroupId
 import fairshare.domain.money.Currency
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.BehaviorSpec
@@ -31,39 +27,37 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.util.UUID
 
 class EstablishGroupTest :
     BehaviorSpec({
-        given("a new Group with known metadata and an append that assigns revision seven") {
-            val command = groupCommand()
-            val groupId = GroupId("00000000-0000-0000-0000-000000000001")
-            val eventId = EventId(UUID(0, 2))
-            val recordedAt = Instant.parse("2026-06-02T00:15:00Z")
-            val clock = Clock.fixed(recordedAt, ZoneOffset.UTC)
+        given("a valid Group command and an append assigning revision seven") {
+            val name = DisplayName("Weekend trip")
+            val currency = Currency.of("PLN")
+            val command = EstablishGroupCommand(name, currency)
+            val clock = fixedClock()
             val assignedRevision = StreamRevision(7)
             val appendEvents = RecordingAppendEvents { AppendResult.Appended(assignedRevision) }
             val projector = RecordingGroupReadModelProjector()
             val manager = RecordingTransactionManager()
             val transactions = TransactionTemplate(manager)
-            val establishGroup = EstablishGroup(appendEvents, projector, transactions, clock, { groupId }, { eventId })
+            val establishGroup =
+                EstablishGroupConfig().establishGroup(appendEvents, projector, transactions, clock)
 
             `when`("the Group is established") {
-                val established = establishGroup(command)
+                val groupId = establishGroup(command)
 
-                then("it returns the committed Group ID and projects the fact at the assigned revision") {
-                    val (name, currency) = command
-                    established shouldBe groupId
-
+                then("the establishment event is appended and projected using the returned Group ID") {
                     val append = appendEvents.invocations.single()
-                    append.streamId shouldBe StreamId(established.value)
+                    append.streamId shouldBe StreamId(groupId.value)
                     append.expectedRevision shouldBe StreamRevision.INITIAL
-                    append.events shouldBe listOf(PendingEvent(eventId, recordedAt, GroupEstablished(name, currency)))
+                    val event = append.events.single()
+                    event.recordedAt shouldBe clock.instant()
+                    event.payload shouldBe GroupEstablished(name, currency)
 
                     val projection = projector.invocations.single()
-                    projection.groupId shouldBe established
+                    projection.groupId shouldBe groupId
                     projection.revision shouldBe assignedRevision
-                    projection.events.single() shouldBeSameInstanceAs append.events.single().payload
+                    projection.events.single() shouldBeSameInstanceAs event.payload
                     manager.operations shouldBe listOf(BEGIN, COMMIT)
                 }
             }
@@ -263,39 +257,24 @@ class EstablishGroupTest :
             }
         }
 
-        given("a transaction template and observable metadata suppliers") {
-            val command = groupCommand()
+        given("an ambient transaction") {
             val appendEvents = RecordingAppendEvents()
             val projector = RecordingGroupReadModelProjector()
             val manager = RecordingTransactionManager()
             val transactions = TransactionTemplate(manager)
-            var groupIdRequests = 0
-            var eventIdRequests = 0
             var timestampRequests = 0
             val clock = observingClock(fixedClock()) { timestampRequests++ }
-            val establishGroup = EstablishGroup(
-                appendEvents = appendEvents,
-                projector = projector,
-                tx = transactions,
-                clock = clock,
-                newGroupId = {
-                    groupIdRequests++
-                    GroupId.random()
-                },
-                newEventId = {
-                    eventIdRequests++
-                    EventId.random()
-                },
-            )
+            val establishGroup =
+                EstablishGroupConfig().establishGroup(appendEvents, projector, transactions, clock)
 
-            `when`("Group establishment is requested within an ambient transaction") {
+            `when`("Group establishment is requested within that transaction") {
                 transactions.executeWithoutResult {
-                    shouldThrow<IllegalStateException> { establishGroup(command) }
+                    shouldThrow<IllegalStateException> {
+                        establishGroup(groupCommand())
+                    }
                 }
 
-                then("the command is rejected before generating metadata or touching either port") {
-                    groupIdRequests shouldBe 0
-                    eventIdRequests shouldBe 0
+                then("the command is rejected before reading the clock or touching either port") {
                     timestampRequests shouldBe 0
                     appendEvents.invocations.shouldBeEmpty()
                     projector.invocations.shouldBeEmpty()
@@ -304,18 +283,15 @@ class EstablishGroupTest :
             }
         }
 
-        given("observable metadata suppliers and write ports") {
-            val command = groupCommand()
+        given("an observable clock and write ports") {
             val manager = RecordingTransactionManager()
             val transactions = TransactionTemplate(manager)
-            val operationsAtGroupId = mutableListOf<List<Operation>>()
-            val operationsAtEventId = mutableListOf<List<Operation>>()
             val operationsAtTimestamp = mutableListOf<List<Operation>>()
             val clock = observingClock(fixedClock()) { operationsAtTimestamp += manager.operations }
             fun transactionObservation() = isActualTransactionActive() to manager.operations
 
             val appendTransactions = mutableListOf<Pair<Boolean, List<Operation>>>()
-            val appendEvents = AppendEvents { _, _, _ ->
+            val appendEvents = RecordingAppendEvents {
                 appendTransactions += transactionObservation()
                 AppendResult.Appended(StreamRevision(1))
             }
@@ -323,31 +299,16 @@ class EstablishGroupTest :
             val appendCountsAtProjection = mutableListOf<Int>()
             val projector = GroupReadModelProjector { _, _, _ ->
                 projectionTransactions += transactionObservation()
-                appendCountsAtProjection += appendTransactions.size
+                appendCountsAtProjection += appendEvents.invocations.size
             }
-            val establishGroup = EstablishGroup(
-                appendEvents = appendEvents,
-                projector = projector,
-                tx = transactions,
-                clock = clock,
-                newGroupId = {
-                    operationsAtGroupId += manager.operations
-                    GroupId.random()
-                },
-                newEventId = {
-                    operationsAtEventId += manager.operations
-                    EventId.random()
-                },
-            )
+            val establishGroup =
+                EstablishGroupConfig().establishGroup(appendEvents, projector, transactions, clock)
 
             `when`("the Group is established") {
-                establishGroup(command)
+                establishGroup(groupCommand())
 
-                then("metadata precedes the transaction and both writes occur inside it, append first") {
-                    operationsAtGroupId.single().shouldBeEmpty()
-                    operationsAtEventId.single().shouldBeEmpty()
+                then("the clock is read before the transaction and both writes occur inside it, append first") {
                     operationsAtTimestamp.single().shouldBeEmpty()
-
                     val activeBeforeCommit = true to listOf(BEGIN)
                     appendTransactions.single() shouldBe activeBeforeCommit
                     projectionTransactions.single() shouldBe activeBeforeCommit
