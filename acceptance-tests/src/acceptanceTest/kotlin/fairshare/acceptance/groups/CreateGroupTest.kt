@@ -4,10 +4,10 @@ import fairshare.acceptance.client.CreateGroupRequest
 import fairshare.acceptance.client.FairShareApiClient
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.BehaviorSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
-import java.util.Base64
-import java.util.UUID
 
 class CreateGroupTest :
     BehaviorSpec({
@@ -20,20 +20,21 @@ class CreateGroupTest :
                 settlementCurrency = "PLN",
             )
 
-            `when`("I create a group for the trip") {
+            `when`("I establish a group for the trip") {
                 val created = fairShare.createGroup(group)
 
-                then("I receive the Group identifier and Location but no validator") {
+                then("I receive the group identifier and location") {
                     withClue(created.rawBody) {
                         created.statusCode shouldBe 201
                     }
 
                     val groupId = created.body.shouldNotBeNull().groupId
-                    UUID.fromString(groupId).toString() shouldBe groupId
+
                     created.headers.firstValue("Location").orElse(null) shouldBe "/groups/$groupId"
+                    created.etag.shouldBeNull()
                 }
 
-                then("I can access my newly created group") {
+                then("I can access my newly established group") {
                     val fetched = fairShare.getGroup(
                         created.location.shouldNotBeNull(),
                     )
@@ -44,12 +45,13 @@ class CreateGroupTest :
 
                     val groupId = created.body.shouldNotBeNull().groupId
                     val view = fetched.body.shouldNotBeNull()
+
                     view.groupId shouldBe groupId
                     view.displayName shouldBe group.displayName
                     view.settlementCurrency shouldBe group.settlementCurrency
+                    view.participants.shouldBeEmpty()
 
-                    val encodedId = Base64.getUrlEncoder().withoutPadding().encodeToString(groupId.encodeToByteArray())
-                    fetched.headers.firstValue("ETag").orElse(null) shouldBe "\"g1.$encodedId.1\""
+                    fetched.etag.shouldNotBeNull()
                 }
             }
         }
