@@ -22,11 +22,13 @@ internal fun ResultActionsDsl.expectGroupSnapshot(
     jsonPath("$.revision") { doesNotExist() }
 }
 
-internal fun ResultActionsDsl.expectInitialGroupTag(groupId: String): ResultActionsDsl {
+internal fun ResultActionsDsl.expectInitialGroupTag(groupId: String): ResultActionsDsl = andExpect {
+    header { string(HttpHeaders.ETAG, initialGroupTag(groupId)) }
+}
+
+internal fun initialGroupTag(groupId: String, version: String = "g2"): String {
     val encodedId = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(groupId.encodeToByteArray())
-    return andExpect {
-        header { string(HttpHeaders.ETAG, "\"g1.$encodedId.1\"") }
-    }
+    return "\"$version.$encodedId.1\""
 }
 
 internal fun ResultActionsDsl.expectPrivateRevalidation(): ResultActionsDsl = andExpect {

@@ -19,6 +19,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.test.context.ContextConfiguration
+import org.springframework.test.util.JsonPathExpectationsHelper
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
@@ -79,16 +80,22 @@ class GetGroupMvcTest : BehaviorSpec() {
             }
         }
 
-        given("a Group created with a supplementary Unicode character in its display name") {
-            val creation = createGroup("""{"displayName":"Trip \uD83D\uDE80","settlementCurrency":"PLN"}""")
-            val groupId = creation.groupId()
+        given("a Group created with quotes, a backslash and Unicode in its display name") {
+            val creation = createGroup("""{"displayName":"\"Łódź\" \\ \uD83D\uDE80","settlementCurrency":"PLN"}""")
             val location = creation.getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
 
             `when`("the Group representation is requested") {
                 val response = mvc.get(location)
 
-                then("the character is preserved in the display name") {
-                    response.andExpect { status { isOk() } }.expectGroupSnapshot(groupId, "Trip 🚀", "PLN")
+                then("the UTF-8 JSON response preserves the display name") {
+                    response.andExpect {
+                        status { isOk() }
+                        content { contentTypeCompatibleWith(MediaType.APPLICATION_JSON) }
+                    }
+                    val body = response.andReturn().response.contentAsByteArray.decodeToString(
+                        throwOnInvalidSequence = true,
+                    )
+                    JsonPathExpectationsHelper("$.displayName").assertValue(body, "\"Łódź\" \\ 🚀")
                 }
             }
         }
@@ -126,6 +133,26 @@ class GetGroupMvcTest : BehaviorSpec() {
             }
         }
 
+        given("an established Group and the legacy validator for the same revision") {
+            val creation = establishWeekendTrip()
+            val groupId = creation.groupId()
+            val location = creation.getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
+            val legacyTag = initialGroupTag(groupId, version = "g1")
+
+            `when`("the Group is requested with the legacy validator") {
+                val response = mvc.get(location) {
+                    header(HttpHeaders.IF_NONE_MATCH, legacyTag)
+                }
+
+                then("the current representation is returned with its new validator") {
+                    response.andExpect { status { isOk() } }
+                        .expectInitialGroupTag(groupId)
+                        .expectPrivateRevalidation()
+                        .expectGroupSnapshot(groupId, "Weekend trip", "PLN")
+                }
+            }
+        }
+
         given("an established Group and a nonmatching validator") {
             val creation = establishWeekendTrip()
             val groupId = creation.groupId()
@@ -149,7 +176,7 @@ class GetGroupMvcTest : BehaviorSpec() {
             }
         }
 
-        given("a valid Group identifier with no committed view") {
+        given("a valid identifier with no matching Group") {
             val groupId = UUID.randomUUID()
 
             `when`("the Group is requested without a validator") {
@@ -163,7 +190,7 @@ class GetGroupMvcTest : BehaviorSpec() {
             }
         }
 
-        given("a valid Group identifier with no committed view and a wildcard validator") {
+        given("a valid identifier with no matching Group and a wildcard validator") {
             val groupId = UUID.randomUUID()
 
             `when`("the Group is requested conditionally") {

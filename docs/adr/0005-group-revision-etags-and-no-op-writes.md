@@ -1,14 +1,14 @@
 # Use Group revision ETags and avoid writes for no-ops
 
 Keep HTTP validators in the REST adapter. One shared codec encodes the canonical Group ID and positive `StreamRevision`
-in a quoted, versioned strong ETag (`"g1.<base64url-id>.<revision>"`). One canonical encoding per pair keeps tags stable
+in a quoted, versioned strong ETag (`"g2.<base64url-id>.<revision>"`). One canonical encoding per pair keeps tags stable
 across instances and restarts without keys or persisted tokens. Clients echo tags verbatim; they are not credentials.
 Change the tag version if Group HTTP representation changes would otherwise make the same strong tag identify different
-representation data at the same revision.
+representation data at the same revision. The move from Jackson output to stored JSON uses `g2` because escaping can
+change the response bytes at the same revision; previous `g1` validators do not match.
 
 `POST /groups` returns `201 Created` with the Group ID and `Location`, without a representation or an ETag. Clients
-follow `Location` with GET to obtain the representation and its validator. The GET validator format and behavior are
-unchanged.
+follow `Location` with GET to obtain the representation and its validator.
 
 Require a single supported strong `If-Match` on existing-Group writes. Validate request structure and intrinsic inputs
 before testing the match. A recognized tag for another Group never satisfies the precondition, even if its numeric

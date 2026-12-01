@@ -23,9 +23,10 @@ an extra write in every Group event commit and a recovery procedure for derived 
   `GroupEstablished` event inserts the initial view; an unexpected existing view fails rather than being overwritten.
   Future incremental projections must treat a missing row or unexpected previous revision as inconsistent rather than
   silently repairing it.
-- Commands return independent outcomes without reloading the projection. `GroupView` exposes the committed Group fields
-  and their positive stream revision. For GET, REST maps this view to the body and ETag. See
-  [ADR 0005](0005-group-revision-etags-and-no-op-writes.md) for no-op and HTTP semantics.
+- Commands return independent outcomes without reloading the projection. SQLite materializes the Group representation as
+  valid JSON text during projection. `GroupView` carries that document alongside the Group ID and positive stream
+  revision. GET returns the stored JSON unchanged without revalidating its fields against domain rules. REST derives the
+  ETag from the separate metadata. See [ADR 0005](0005-group-revision-etags-and-no-op-writes.md) for HTTP semantics.
 - SQLite reads the view and checks stream-header existence and revision in the same SQL statement. Neither present means
   not found; one present or different revisions means internal consistency failure. Reject ambient transactions for
   normal query loads so an earlier snapshot cannot be reused. A read racing a commit sees one complete old or new state;

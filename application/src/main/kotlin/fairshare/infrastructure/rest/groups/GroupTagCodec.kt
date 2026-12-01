@@ -8,7 +8,7 @@ internal data class GroupTag(val groupId: GroupId, val revision: StreamRevision)
 
 /** Group-scoped strong validator. Change the version if representation data would otherwise reuse a tag. */
 internal object GroupTagCodec {
-    private const val VERSION = "g1"
+    private const val VERSION = "g2"
     private val format = Regex("\"$VERSION\\.([A-Za-z0-9_-]+)\\.([1-9][0-9]*)\"")
     private val base64 = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
 
