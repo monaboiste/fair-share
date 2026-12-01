@@ -12,12 +12,17 @@ class PersistenceTestDatabase : AutoCloseable {
     val properties: Map<String, String>
 
     init {
-        val jdbcUrl = "jdbc:sqlite:${directory.resolve("context.db").toUri().toASCIIString()}"
-        SqliteEventSchema.initialize(SQLiteDataSource().apply { url = jdbcUrl })
-        properties = mapOf("fair-share.persistence.sqlite.jdbc-url" to jdbcUrl)
+        try {
+            val jdbcUrl = "jdbc:sqlite:${directory.resolve("context.db").toUri().toASCIIString()}"
+            SqliteEventSchema.initialize(SQLiteDataSource().apply { url = jdbcUrl })
+            properties = mapOf("fair-share.persistence.sqlite.jdbc-url" to jdbcUrl)
+        } catch (failure: Exception) {
+            runCatching { close() }.exceptionOrNull()?.let(failure::addSuppressed)
+            throw failure
+        }
     }
 
     override fun close() {
-        directory.toFile().deleteRecursively()
+        check(directory.toFile().deleteRecursively()) { "Could not remove temporary SQLite database: $directory" }
     }
 }

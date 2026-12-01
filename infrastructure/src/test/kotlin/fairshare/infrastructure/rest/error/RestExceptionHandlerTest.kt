@@ -1,6 +1,8 @@
 package fairshare.infrastructure.rest.error
 
 import fairshare.domain.groups.GroupId
+import fairshare.domain.validation.InvalidInputException
+import fairshare.domain.validation.ValidationErrorCode
 import fairshare.infrastructure.rest.config.RestConversionConfiguration
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.matchers.shouldBe
@@ -8,15 +10,22 @@ import io.kotest.matchers.types.shouldBeTypeOf
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import org.hamcrest.Matchers.containsInAnyOrder
+import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.everyItem
+import org.hamcrest.Matchers.not
+import org.springframework.context.support.ResourceBundleMessageSource
 import org.springframework.context.support.StaticMessageSource
 import org.springframework.format.support.DefaultFormattingConversionService
+import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.http.ProblemDetail
 import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
@@ -29,11 +38,13 @@ import org.springframework.web.bind.annotation.ModelAttribute
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.context.request.ServletWebRequest
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import java.net.URI
+import java.util.Locale
 
 class RestExceptionHandlerTest :
     ExpectSpec({
@@ -44,6 +55,31 @@ class RestExceptionHandlerTest :
             val response = handler.handleUnexpected(IllegalStateException("Private storage details"), request)
 
             response?.body.shouldBeTypeOf<ProblemDetail>().detail shouldBe "An unexpected error occurred."
+        }
+
+        expect("an unexpected write failure has a localized safe detail and no Location") {
+            val failure = IllegalStateException("Private write diagnostics")
+            val mvc = failureMvc(failure)
+
+            mvc.perform(post("/failing-operation").locale(Locale.CANADA_FRENCH))
+                .expectSafeInternalError("Une erreur inattendue est survenue.", checkNotNull(failure.message))
+                .andExpect(header().doesNotExist(HttpHeaders.LOCATION))
+        }
+
+        expect("validation of a persisted value is not a caller error and does not expose diagnostics") {
+            val failure = InvalidInputException(ValidationErrorCode.UNSUPPORTED_CURRENCY, "Private stored value")
+            val mvc = failureMvc(failure)
+
+            mvc.perform(get("/failing-operation").header(HttpHeaders.IF_NONE_MATCH, "\"previous\""))
+                .expectSafeInternalError("An unexpected error occurred.", checkNotNull(failure.message))
+        }
+
+        expect("an IllegalArgumentException raised by an operation is not a path error") {
+            val failure = IllegalArgumentException("Private query diagnostics")
+            val mvc = failureMvc(failure)
+
+            mvc.perform(get("/failing-operation"))
+                .expectSafeInternalError("An unexpected error occurred.", checkNotNull(failure.message))
         }
 
         expect("each object-level validation error points to the request root alongside field errors") {
@@ -88,6 +124,33 @@ class RestExceptionHandlerTest :
             }
         }
     })
+
+private fun failureMvc(failure: RuntimeException) = MockMvcBuilders.standaloneSetup(FailingOperationController(failure))
+    .setControllerAdvice(
+        RestExceptionHandler(
+            ResourceBundleMessageSource().apply {
+                setBasename("messages")
+                setDefaultEncoding("UTF-8")
+                setFallbackToSystemLocale(false)
+            },
+            URI.create("https://docs.example.org"),
+        ),
+    )
+    .build()
+
+private fun ResultActions.expectSafeInternalError(detail: String, diagnostic: String): ResultActions =
+    expectProblem(500, "internal-error")
+        .andExpect(jsonPath("$.title").value("Internal server error"))
+        .andExpect(jsonPath("$.detail").value(detail))
+        .andExpect(jsonPath("$.errors").doesNotExist())
+        .andExpect(header().doesNotExist(HttpHeaders.ETAG))
+        .andExpect(content().string(not(containsString(diagnostic))))
+
+@RestController
+private class FailingOperationController(private val failure: RuntimeException) {
+    @RequestMapping("/failing-operation")
+    fun fail(): Nothing = throw failure
+}
 
 @RestController
 private class DayRangeController {
