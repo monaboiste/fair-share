@@ -40,6 +40,7 @@ internal class TestSqliteDatabase(
     fun executeSql(vararg commands: String) {
         dataSource.connection.use { connection ->
             connection.createStatement().use { statement ->
+                @Suppress("SqlSourceToSinkFlow")
                 commands.forEach { statement.execute(it) }
             }
         }
