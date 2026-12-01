@@ -17,7 +17,7 @@ class GetGroupTest :
             val groupId = groupId()
             val name = DisplayName("Weekend trip")
             val revision = StreamRevision(17)
-            val snapshot = GroupView(groupId, name, Currency.of("PLN"), revision)
+            val snapshot = GroupView(groupId, name, Currency("PLN"), revision)
             val reads = mutableListOf<GroupId>()
             val loadGroupView = LoadGroupView { id ->
                 reads += id

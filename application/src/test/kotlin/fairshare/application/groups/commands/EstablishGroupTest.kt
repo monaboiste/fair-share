@@ -32,7 +32,7 @@ class EstablishGroupTest :
     BehaviorSpec({
         given("a valid Group command and an append assigning revision seven") {
             val name = DisplayName("Weekend trip")
-            val currency = Currency.of("PLN")
+            val currency = Currency("PLN")
             val command = EstablishGroupCommand(name, currency)
             val clock = fixedClock()
             val assignedRevision = StreamRevision(7)
@@ -319,8 +319,7 @@ class EstablishGroupTest :
         }
     })
 
-private fun groupCommand(): EstablishGroupCommand =
-    EstablishGroupCommand(DisplayName("Weekend trip"), Currency.of("PLN"))
+private fun groupCommand(): EstablishGroupCommand = EstablishGroupCommand(DisplayName("Weekend trip"), Currency("PLN"))
 
 private fun fixedClock(): Clock = Clock.fixed(Instant.parse("2026-06-02T00:15:00Z"), ZoneOffset.UTC)
 

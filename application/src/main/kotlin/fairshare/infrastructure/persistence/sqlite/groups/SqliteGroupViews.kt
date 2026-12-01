@@ -50,7 +50,7 @@ internal class SqliteGroupViews(private val jdbc: NamedParameterJdbcTemplate) :
         }
         val revision = viewRevision ?: return null
         val name = DisplayName(row.requiredText("display_name"))
-        val currency = Currency.of(row.requiredText("currency"))
+        val currency = Currency(row.requiredText("currency"))
         return GroupView(groupId, name, currency, StreamRevision(revision))
     }
 
