@@ -37,7 +37,9 @@ sufficient unless another applicable instruction requires more.
   independent review when requested or warranted by material risk. Keep parallel scopes distinct. Verify returned
   findings and diffs yourself.
 - State the question or expected behavior, the scope, the allowed operations, and the deliverable. For changes, include
-  acceptance criteria and name the Gradle owner. For review, include the exact diff and any checks already run.
+  acceptance criteria, test boundaries, and the Gradle owner. For review, give one exact diff (including in-scope
+  untracked files), the agreed verification scope, and checks already run.
+- For a schema migration, settle in the plan whether verification needs a new standalone test.
 - Use direct subagent calls for routine delegation. Reserve orchestrated workflows for explicit requests.
 - For read-only research without a model pinned to the role, explicitly choose a lower-cost model and match reasoning
   effort to the question. Set a turn limit when supported and ask for concise evidence. For example, in Pi call `Agent`
@@ -50,10 +52,8 @@ sufficient unless another applicable instruction requires more.
 - Use semantic queries for resolving declarations, usages, implementations, and type hierarchies.
 - Prefer IDE-backed refactoring for symbol renames, moves, signature changes, and other structural transformations.
 - Use native file tools for ordinary code editing, new implementations, tests, and configuration files.
-- If the IDE integration is unavailable or unsuitable, continue with native tools and CLI.
-- Ensure the IDE project matches the current working tree before performing modifications.
-- Report only limitations that materially affect the outcome.
-- Code Mode may orchestrate tool calls but must respect the same tool-selection policy.
+- Keep tool results focused: return relevant source ranges and diagnostics, and keep long logs on disk. Report only
+  limitations that materially affect the outcome.
 
 ## Review handoff
 

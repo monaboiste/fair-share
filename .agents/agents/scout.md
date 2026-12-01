@@ -27,7 +27,7 @@ agent. Report facts and locations; leave design decisions to the caller.
 ## Tool use
 
 - Follow the code navigation rules in `AGENTS.md`.
-- Read focused excerpts rather than whole files and keep tool output small.
+- Search the relevant paths first. Limit results to matching symbols and small source ranges before returning them.
 
 ## Output
 

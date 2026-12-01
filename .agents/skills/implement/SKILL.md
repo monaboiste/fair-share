@@ -25,7 +25,12 @@ Map every acceptance criterion to an existing or new verification seam. Identify
 that deliver the requested behavior. Reuse established boundaries and terminology. Keep the change within the issue's
 scope.
 
-**Done:** Every acceptance criterion has a verification strategy and every planned change serves the issue.
+For schema migrations, name the risk and verification seam in the plan: an existing spec, a new durable spec, or a
+one-off check. Resolve any ambiguity about adding a standalone migration spec with the caller before writing it. For
+migrations that must roll back, distinguish a preflight refusal from a failure after writes start.
+
+**Done:** Every acceptance criterion has a verification strategy, migration test scope is settled when applicable, and
+every planned change serves the issue.
 
 ## 3. Implement
 
