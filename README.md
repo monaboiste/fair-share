@@ -21,11 +21,15 @@ The backend is organized into five Gradle modules:
 | `bootstrap`        | Spring Boot startup, wiring and external configuration    |
 | `acceptance-tests` | Black-box HTTP tests of an externally running application |
 
-Keep domain framework-independent and keep persistence and HTTP details out of the core. Application commands and
-queries have separate packages. The first Group slice deliberately allows `spring-tx` in application for explicit
-`TransactionTemplate` use. `POST /groups` establishes a named Group with an explicit Settlement currency. Follow the
-returned `Location` to read that Group with `GET`. Both operations are public. The Group ETag identifies a committed
-snapshot, not a credential. GET supports revalidation with `If-None-Match`.
+Keep domain framework-independent and organize it around business concepts and capabilities. Group application code by
+feature first, then by role: commands and queries are separate within a feature, and outbound ports live with the
+capabilities that own them. Infrastructure groups code by adapter and technology first (such as REST and SQLite), then
+by feature. Bootstrap composes these explicitly. The first Group slice deliberately allows `spring-tx` in application
+for explicit `TransactionTemplate` use.
+
+`POST /groups` calls `EstablishGroup` with an `EstablishGroupCommand` to establish a named Group with an explicit
+Settlement currency. Follow the returned `Location` to read that Group with `GET`. Both operations are public. The Group
+ETag identifies a committed snapshot, not a credential. GET supports revalidation with `If-None-Match`.
 
 Give each REST operation its own controller and API interface. Declare the HTTP mapping on the interface and inject only
 that operation's application use case into its controller. Discover controllers through REST package component scanning.
@@ -41,8 +45,9 @@ events within a stream. Revision mismatches and confirmed pre-commit failures le
 raises `UnknownCommitOutcomeException` and does not imply rollback. After a write returns `500` or loses its response,
 inspect current state before considering resubmission. Neither clients nor the backend should retry automatically.
 
-Event history loads read metadata and ordered events in one snapshot, return `null` only for missing streams, and reject
-invalid history.
+Loading event history is a command-side concern for aggregate reconstruction, not a user-facing query. Event history
+loads read metadata and ordered events in one snapshot, return `null` only for missing streams, and reject invalid
+history.
 
 `GetGroup` reads the view and stream revision in a single SQLite statement without replay. A fresh read after success
 sees that commit or a later one on any instance using the same local file. Matching revisions do not validate event

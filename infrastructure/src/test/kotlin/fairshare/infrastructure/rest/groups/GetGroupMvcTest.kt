@@ -2,7 +2,7 @@ package fairshare.infrastructure.rest.groups
 
 import fairshare.application.groups.GroupNotFoundException
 import fairshare.application.groups.GroupRevision
-import fairshare.application.queries.groups.GetGroup
+import fairshare.application.groups.queries.GetGroup
 import fairshare.domain.money.Currency
 import fairshare.domain.validation.InvalidInputException
 import fairshare.domain.validation.ValidationErrorCode

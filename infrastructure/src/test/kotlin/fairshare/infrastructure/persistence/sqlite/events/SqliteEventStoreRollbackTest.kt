@@ -1,6 +1,6 @@
 package fairshare.infrastructure.persistence.sqlite.events
 
-import fairshare.application.commands.ports.AppendResult
+import fairshare.application.events.commands.AppendResult
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
 import fairshare.infrastructure.persistence.sqlite.UnknownCommitOutcomeException

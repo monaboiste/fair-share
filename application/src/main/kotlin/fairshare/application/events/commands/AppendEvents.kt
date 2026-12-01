@@ -1,4 +1,4 @@
-package fairshare.application.commands.ports
+package fairshare.application.events.commands
 
 import fairshare.domain.events.PendingEvent
 import fairshare.domain.events.StreamId

@@ -1,7 +1,7 @@
 package fairshare.infrastructure.persistence.sqlite.events
 
-import fairshare.application.commands.ports.AppendResult
-import fairshare.application.commands.ports.LoadEvents
+import fairshare.application.events.commands.AppendResult
+import fairshare.application.events.commands.LoadEvents
 import fairshare.domain.events.PendingEvent
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision

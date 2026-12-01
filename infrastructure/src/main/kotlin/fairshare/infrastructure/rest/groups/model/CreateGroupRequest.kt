@@ -2,7 +2,7 @@ package fairshare.infrastructure.rest.groups.model
 
 import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
-import fairshare.application.commands.groups.CreateGroupCommand
+import fairshare.application.groups.commands.EstablishGroupCommand
 import fairshare.domain.groups.DisplayName
 import fairshare.domain.money.Currency
 import fairshare.infrastructure.rest.error.requestInput
@@ -21,7 +21,7 @@ internal class CreateGroupRequest(
     @param:JsonSetter(nulls = Nulls.FAIL)
     private val settlementCurrency: String? = null,
 ) {
-    fun toCommand(): CreateGroupCommand = CreateGroupCommand(
+    fun toCommand(): EstablishGroupCommand = EstablishGroupCommand(
         displayName = requestInput("displayName") { DisplayName(checkNotNull(displayName)) },
         settlementCurrency = requestInput("settlementCurrency") { Currency.of(checkNotNull(settlementCurrency)) },
     )

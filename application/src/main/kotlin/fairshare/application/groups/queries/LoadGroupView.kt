@@ -1,4 +1,4 @@
-package fairshare.application.queries.ports
+package fairshare.application.groups.queries
 
 import fairshare.application.groups.GroupResult
 import fairshare.domain.groups.GroupId

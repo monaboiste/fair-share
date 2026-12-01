@@ -1,4 +1,4 @@
-package fairshare.application.queries.groups
+package fairshare.application.groups.queries
 
 import fairshare.application.groups.GroupNotFoundException
 import fairshare.application.groups.GroupResult

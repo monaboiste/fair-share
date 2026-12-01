@@ -1,8 +1,7 @@
-package fairshare.application.commands.groups
+package fairshare.application.groups.commands
 
-import fairshare.application.commands.ports.AppendEvents
-import fairshare.application.commands.ports.AppendResult
-import fairshare.application.commands.ports.GroupReadModelProjector
+import fairshare.application.events.commands.AppendEvents
+import fairshare.application.events.commands.AppendResult
 import fairshare.application.groups.GroupResult
 import fairshare.application.groups.GroupRevision
 import fairshare.domain.events.DomainEvent
@@ -31,7 +30,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
 
-class CreateGroupTest :
+class EstablishGroupTest :
     ExpectSpec({
         expect("establishing a Group projects its fact and returns the local state at the assigned revision") {
             val tx = RecordingTransactionManager()
@@ -48,7 +47,7 @@ class CreateGroupTest :
                 }
             }
             lateinit var appendedFact: DomainEvent
-            val create = CreateGroup(
+            val establishGroup = EstablishGroup(
                 { stream, revision, events ->
                     stream shouldBe StreamId(groupId.value)
                     revision shouldBe StreamRevision.INITIAL
@@ -79,10 +78,10 @@ class CreateGroupTest :
                 },
             )
 
-            val created = create(command)
-            created shouldBe expected
-            created.revision.value shouldBe 7L
-            created.displayName.value shouldBe "Weekend trip"
+            val established = establishGroup(command)
+            established shouldBe expected
+            established.revision.value shouldBe 7L
+            established.displayName.value shouldBe "Weekend trip"
             tx.operations shouldBe listOf("group ID", "timestamp", "event ID", "begin", "append", "project", "commit")
         }
 
@@ -90,7 +89,7 @@ class CreateGroupTest :
             val tx = RecordingTransactionManager()
             var attempts = 0
             var generated = 0
-            val create = CreateGroup(
+            val establishGroup = EstablishGroup(
                 { _, _, _ ->
                     ++attempts
                     AppendResult.RevisionMismatch
@@ -105,7 +104,7 @@ class CreateGroupTest :
                 { eventId },
             )
 
-            shouldThrow<GroupIdCollisionException> { create(command) }.groupId shouldBe groupId
+            shouldThrow<GroupIdCollisionException> { establishGroup(command) }.groupId shouldBe groupId
             attempts shouldBe 1
             generated shouldBe 1
             tx.operations shouldBe listOf("begin", "rollback")
@@ -114,27 +113,27 @@ class CreateGroupTest :
         expect("a failed rollback on revision mismatch is not reported as a confirmed ID collision") {
             val rollback = TransactionSystemException("rollback failed")
             val tx = RecordingTransactionManager().apply { rollbackFailure = rollback }
-            val create = creator(tx, { _, _, _ -> AppendResult.RevisionMismatch })
+            val establishGroup = establishGroupUseCase(tx, { _, _, _ -> AppendResult.RevisionMismatch })
 
-            shouldThrow<TransactionSystemException> { create(command) } shouldBeSameInstanceAs rollback
+            shouldThrow<TransactionSystemException> { establishGroup(command) } shouldBeSameInstanceAs rollback
             tx.operations shouldBe listOf("begin", "rollback")
         }
 
         expect("an append failure rolls back without projecting and propagates the original port failure") {
             val tx = RecordingTransactionManager()
             val failure = IllegalStateException("append failed")
-            val create = creator(tx, { _, _, _ -> throw failure })
+            val establishGroup = establishGroupUseCase(tx, { _, _, _ -> throw failure })
 
-            shouldThrow<IllegalStateException> { create(command) } shouldBeSameInstanceAs failure
+            shouldThrow<IllegalStateException> { establishGroup(command) } shouldBeSameInstanceAs failure
             tx.operations shouldBe listOf("begin", "rollback")
         }
 
         expect("a projection failure rolls back and propagates the original port failure") {
             val tx = RecordingTransactionManager()
             val failure = IllegalStateException("projection failed")
-            val create = creator(tx, appended) { _, _, _ -> throw failure }
+            val establishGroup = establishGroupUseCase(tx, appended) { _, _, _ -> throw failure }
 
-            shouldThrow<IllegalStateException> { create(command) } shouldBeSameInstanceAs failure
+            shouldThrow<IllegalStateException> { establishGroup(command) } shouldBeSameInstanceAs failure
             tx.operations shouldBe listOf("begin", "rollback")
         }
 
@@ -143,9 +142,9 @@ class CreateGroupTest :
             val failure = TransactionSystemException("append failed").apply {
                 initApplicationException(IllegalStateException("nested port diagnostic"))
             }
-            val create = creator(tx, { _, _, _ -> throw failure })
+            val establishGroup = establishGroupUseCase(tx, { _, _, _ -> throw failure })
 
-            shouldThrow<TransactionSystemException> { create(command) } shouldBeSameInstanceAs failure
+            shouldThrow<TransactionSystemException> { establishGroup(command) } shouldBeSameInstanceAs failure
             tx.operations shouldBe listOf("begin", "rollback")
         }
 
@@ -154,9 +153,9 @@ class CreateGroupTest :
             val failure = IllegalStateException("append failed")
             val rollback = IllegalStateException("rollback failed")
             tx.rollbackFailure = TransactionSystemException("rollback failed", rollback)
-            val create = creator(tx, { _, _, _ -> throw failure })
+            val establishGroup = establishGroupUseCase(tx, { _, _, _ -> throw failure })
 
-            shouldThrow<IllegalStateException> { create(command) } shouldBeSameInstanceAs failure
+            shouldThrow<IllegalStateException> { establishGroup(command) } shouldBeSameInstanceAs failure
             failure.suppressed.single().cause shouldBeSameInstanceAs rollback
         }
 
@@ -164,9 +163,9 @@ class CreateGroupTest :
             listOf(null, TransactionSystemException("rollback failed")).forEach { rollback ->
                 val tx = RecordingTransactionManager().apply { rollbackFailure = rollback }
                 val failure = SQLException("projection failed")
-                val create = creator(tx, appended) { _, _, _ -> throw failure }
+                val establishGroup = establishGroupUseCase(tx, appended) { _, _, _ -> throw failure }
 
-                shouldThrow<SQLException> { create(command) } shouldBeSameInstanceAs failure
+                shouldThrow<SQLException> { establishGroup(command) } shouldBeSameInstanceAs failure
                 failure.suppressed.singleOrNull() shouldBe rollback
                 tx.operations shouldBe listOf("begin", "rollback")
             }
@@ -177,7 +176,7 @@ class CreateGroupTest :
             val uncertain = TransactionSystemException("commit acknowledgement lost")
             tx.commitFailure = uncertain
             var attempts = 0
-            val create = creator(
+            val establishGroup = establishGroupUseCase(
                 tx,
                 { _, _, _ ->
                     ++attempts
@@ -186,14 +185,14 @@ class CreateGroupTest :
                 { _, _, _ -> tx.operations += "project" },
             )
 
-            shouldThrow<TransactionSystemException> { create(command) } shouldBeSameInstanceAs uncertain
+            shouldThrow<TransactionSystemException> { establishGroup(command) } shouldBeSameInstanceAs uncertain
             attempts shouldBe 1
             tx.operations shouldBe listOf("begin", "project", "commit")
         }
 
         expect("establishing a Group rejects an ambient transaction before generating metadata or appending") {
             val tx = RecordingTransactionManager()
-            val create = CreateGroup(
+            val establishGroup = EstablishGroup(
                 { _, _, _ -> throw AssertionError("must not append") },
                 { _, _, _ -> throw AssertionError("must not project") },
                 TransactionTemplate(tx),
@@ -203,7 +202,7 @@ class CreateGroupTest :
             )
 
             TransactionTemplate(tx).executeWithoutResult {
-                shouldThrow<IllegalStateException> { create(command) }
+                shouldThrow<IllegalStateException> { establishGroup(command) }
             }
             tx.operations shouldBe listOf("begin", "commit")
         }
@@ -215,7 +214,7 @@ class CreateGroupTest :
                 propagationBehavior = TransactionDefinition.PROPAGATION_SUPPORTS
             }
             listOf(readOnly, supports).forEach { template ->
-                val create = CreateGroup(
+                val establishGroup = EstablishGroup(
                     appended,
                     { _, _, _ -> throw AssertionError("must not project") },
                     template,
@@ -223,7 +222,7 @@ class CreateGroupTest :
                     { groupId },
                     { eventId },
                 )
-                shouldThrow<IllegalStateException> { create(command) }
+                shouldThrow<IllegalStateException> { establishGroup(command) }
             }
             tx.operations shouldBe listOf("begin", "rollback")
         }
@@ -241,15 +240,15 @@ private val eventId = EventId(UUID(0, 2))
 private val clock = Clock.fixed(Instant.parse("2026-06-02T00:15:00Z"), ZoneOffset.UTC)
 private val name = DisplayName("Weekend trip")
 private val currency = Currency.of("PLN")
-private val command = CreateGroupCommand(name, currency)
+private val command = EstablishGroupCommand(name, currency)
 private val appended = AppendEvents { _, _, _ -> AppendResult.Appended(StreamRevision(1)) }
 
-private fun creator(
+private fun establishGroupUseCase(
     tx: RecordingTransactionManager,
     append: AppendEvents,
     projector: GroupReadModelProjector =
         GroupReadModelProjector { _, _, _ -> throw AssertionError("must not project") },
-) = CreateGroup(append, projector, TransactionTemplate(tx), clock, { groupId }, { eventId })
+) = EstablishGroup(append, projector, TransactionTemplate(tx), clock, { groupId }, { eventId })
 
 private class RecordingTransactionManager : AbstractPlatformTransactionManager() {
     val operations = mutableListOf<String>()

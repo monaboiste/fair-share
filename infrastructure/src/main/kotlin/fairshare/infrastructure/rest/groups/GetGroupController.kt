@@ -1,6 +1,6 @@
 package fairshare.infrastructure.rest.groups
 
-import fairshare.application.queries.groups.GetGroup
+import fairshare.application.groups.queries.GetGroup
 import fairshare.domain.groups.GroupId
 import fairshare.infrastructure.rest.groups.api.GetGroupApi
 import fairshare.infrastructure.rest.groups.model.GroupResponse

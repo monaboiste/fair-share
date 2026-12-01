@@ -4,6 +4,12 @@ Use one concrete, constructor-injected Kotlin use case per operation, wired in t
 commands; simple reads take typed parameters. Inbound adapters construct validated domain values without duplicating
 domain rules. This keeps orchestration explicit without a handler framework or a growing Group service.
 
+Organize application packages by feature, with commands and queries separated within each feature. Colocate outbound
+ports with their owning capability: `groups.commands` contains `EstablishGroup`, `EstablishGroupCommand`, and
+`GroupReadModelProjector`; `groups.queries` contains `GetGroup` and `LoadGroupView`. Event history loading supports
+aggregate reconstruction rather than serving a read model, so `LoadEvents` belongs in `events.commands` alongside
+`AppendEvents` and `AppendResult`.
+
 Delegate business operations and event generation to the domain aggregate as specified in
 [ADR 0001](0001-immutable-event-sourced-aggregates-with-explicit-reconstruction.md). Use cases return success directly
 and preserve semantic, typed domain exceptions for expected business rule violations. Expected application failures also
