@@ -4,6 +4,7 @@ import fairshare.application.events.commands.AppendResult
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
 import fairshare.infrastructure.persistence.sqlite.SqliteEventSchema
+import fairshare.infrastructure.persistence.sqlite.TestSqliteDatabase
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.engine.spec.tempdir

@@ -10,12 +10,15 @@ import fairshare.domain.money.Currency
 import fairshare.domain.validation.InvalidInputException
 import fairshare.domain.validation.ValidationErrorCode
 import fairshare.infrastructure.persistence.groups.protobuf.groupEventCodec
+import fairshare.infrastructure.persistence.sqlite.TestSqliteDatabase
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.springframework.jdbc.core.JdbcTemplate
 
 class SqliteEventStoreInvalidHistoryTest :
@@ -31,7 +34,9 @@ class SqliteEventStoreInvalidHistoryTest :
                 AppendResult.Appended(StreamRevision(1))
             val secret = "private rejected currency"
             val payload = byteArrayOf(0x0a, secret.length.toByte()) + secret.encodeToByteArray()
-            JdbcTemplate(database.dataSource).update("UPDATE event SET payload = ? WHERE sequence = 2", payload)
+            withContext(Dispatchers.IO) {
+                JdbcTemplate(database.dataSource).update("UPDATE event SET payload = ? WHERE sequence = 2", payload)
+            }
 
             val failure = shouldThrow<InvalidEventHistoryException> { store.load(streamId) }
 

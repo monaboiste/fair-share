@@ -33,7 +33,9 @@ dependencies {
     testFixturesApi(project(":domain"))
     testFixturesApi(platform(libs.spring.boot.bom))
     testFixturesApi("org.springframework:spring-tx")
+    testFixturesImplementation("org.springframework:spring-jdbc")
     testFixturesImplementation("org.xerial:sqlite-jdbc")
+    testFixturesImplementation("tools.jackson.core:jackson-databind")
     testFixturesImplementation(libs.liquibase.core)
 }
 

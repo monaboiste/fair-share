@@ -6,12 +6,16 @@ import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
 import fairshare.infrastructure.persistence.events.EncodedEvent
 import fairshare.infrastructure.persistence.events.EventCodec
+import fairshare.infrastructure.persistence.sqlite.TestSqliteDatabase
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.queryForList
 
 class SqliteEventStoreEncodingTest :
     ExpectSpec({
@@ -114,7 +118,9 @@ class SqliteEventStoreEncodingTest :
             encoded shouldBe listOf(created.payload, renamed.payload)
             resources.openedCount shouldBe 1
             val jdbc = JdbcTemplate(database.newDataSource())
-            jdbc.queryForList("SELECT DISTINCT typeof(payload) FROM event", String::class.java) shouldBe listOf("blob")
+            withContext(Dispatchers.IO) {
+                jdbc.queryForList<String>("SELECT DISTINCT typeof(payload) FROM event")
+            } shouldBe listOf("blob")
             testEventStore(database.newDataSource()).load(streamId)?.events shouldBe
                 listOf(created.envelope(streamId, 1, 1), renamed.envelope(streamId, 2, 1))
         }
