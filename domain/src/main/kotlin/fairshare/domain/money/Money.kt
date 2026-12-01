@@ -9,6 +9,28 @@ import org.joda.money.Money as JodaMoney
 /** An immutable signed amount in one currency, expressed in its standard minor units. */
 @JvmInline
 public value class Money private constructor(private val value: JodaMoney) {
+
+    /**
+     * Creates an amount without rounding. Zero and negative amounts are allowed.
+     * Trailing zeros count toward the input scale.
+     *
+     * @throws InvalidInputException if the input scale exceeds the currency's standard scale.
+     */
+    public constructor(currency: Currency, amount: BigDecimal) : this(
+        run {
+            val scale = currency.unit.decimalPlaces
+
+            if (amount.scale() > scale) {
+                throw InvalidInputException(
+                    ValidationErrorCode.EXCESS_PRECISION,
+                    "Amount scale ${amount.scale()} exceeds the scale $scale for ${currency.code}",
+                )
+            }
+
+            jodaValue(JodaMoney.of(currency.unit, amount))
+        },
+    )
+
     /** The exact amount at the currency's standard scale, not the original entered scale. */
     public val amount: BigDecimal get() = jodaValue(value.amount)
 
@@ -75,26 +97,5 @@ public value class Money private constructor(private val value: JodaMoney) {
         val quotient = divide(count, RoundingMode.FLOOR)
         val remainder = this - quotient.multiply(count)
         return quotient to remainder
-    }
-
-    public companion object {
-        /**
-         * Creates an amount without rounding. Zero and negative amounts are allowed.
-         * Trailing zeros count toward the input scale.
-         *
-         * @throws InvalidInputException if the input scale exceeds the currency's standard scale.
-         */
-        public fun of(currency: Currency, amount: BigDecimal): Money {
-            val scale = currency.unit.decimalPlaces
-
-            if (amount.scale() > scale) {
-                throw InvalidInputException(
-                    ValidationErrorCode.EXCESS_PRECISION,
-                    "Amount scale ${amount.scale()} exceeds the scale $scale for ${currency.code}",
-                )
-            }
-
-            return Money(jodaValue(JodaMoney.of(currency.unit, amount)))
-        }
     }
 }
