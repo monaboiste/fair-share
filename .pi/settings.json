@@ -1,5 +1,8 @@
 {
   "packages": [
     "npm:pi-advisor-flow"
-  ]
+  ],
+  "subagents": {
+    "defaultExtensions": []
+  }
 }
