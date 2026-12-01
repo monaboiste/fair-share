@@ -7,7 +7,7 @@ import fairshare.domain.groups.GroupId
 /**
  * Applies recorded Group facts to the read model. The live write path supports only a single establishment event.
  */
-public fun interface GroupReadModelProjector {
+internal fun interface GroupReadModelProjector {
     /**
      * Projects the nonempty, ordered [events] just appended for [groupId] at their assigned positive stream [revision].
      *
@@ -19,5 +19,5 @@ public fun interface GroupReadModelProjector {
      * - Interpret recorded facts without re-running command rules or modifying event history.
      * - Fail on unsupported batches or inconsistent projection state; propagate failures so the caller can roll back.
      */
-    public fun project(groupId: GroupId, revision: StreamRevision, events: List<GroupEvent>)
+    fun project(groupId: GroupId, revision: StreamRevision, events: List<GroupEvent>)
 }

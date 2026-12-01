@@ -6,7 +6,7 @@ import fairshare.domain.groups.GroupId
 import fairshare.domain.money.Currency
 
 /** A committed Group read model at its corresponding stream revision. */
-public data class GroupView(
+internal data class GroupView(
     val groupId: GroupId,
     val displayName: DisplayName,
     val settlementCurrency: Currency,

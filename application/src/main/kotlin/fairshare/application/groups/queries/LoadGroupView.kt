@@ -3,7 +3,7 @@ package fairshare.application.groups.queries
 import fairshare.domain.groups.GroupId
 
 /** Reads committed Group views without replaying events. */
-public fun interface LoadGroupView {
+internal fun interface LoadGroupView {
     /**
      * Returns a fresh committed view and its revision, or `null` if neither view nor stream exists.
      *
@@ -14,5 +14,5 @@ public fun interface LoadGroupView {
      * - Treat missing counterparts and unequal revisions as technical failures, not absence.
      * - Do not load or validate event payloads.
      */
-    public fun load(groupId: GroupId): GroupView?
+    fun load(groupId: GroupId): GroupView?
 }

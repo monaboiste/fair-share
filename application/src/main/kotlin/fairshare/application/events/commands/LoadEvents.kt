@@ -4,7 +4,7 @@ import fairshare.domain.events.EventStream
 import fairshare.domain.events.StreamId
 
 /** Reads recorded event history. */
-public fun interface LoadEvents {
+internal fun interface LoadEvents {
     /**
      * Returns the complete event history, or `null` if the stream does not exist.
      *
@@ -14,5 +14,5 @@ public fun interface LoadEvents {
      * - Return events in sequence order.
      * - Reject invalid history instead of returning partial results.
      */
-    public fun load(streamId: StreamId): EventStream?
+    fun load(streamId: StreamId): EventStream?
 }

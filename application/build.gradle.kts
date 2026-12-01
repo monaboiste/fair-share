@@ -12,11 +12,6 @@ plugins {
 
 group = "fairshare.application"
 
-// TODO
-kotlin {
-    explicitApi()
-}
-
 dependencies {
     implementation(project(":domain"))
 
