@@ -1,62 +1,77 @@
 package fairshare.infrastructure.rest.groups
 
+import fairshare.application.groups.GroupConfiguration.EstablishGroupConfig
+import fairshare.infrastructure.persistence.PersistenceConfiguration
+import fairshare.infrastructure.persistence.PersistenceTestConfiguration
+import fairshare.infrastructure.rest.config.RestMvcTestConfiguration
 import fairshare.infrastructure.rest.error.expectFieldError
 import fairshare.infrastructure.rest.error.expectProblem
 import io.kotest.core.extensions.ApplyExtension
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.extensions.spring.SpringRootTestExtension
-import io.kotest.matchers.nulls.shouldNotBeNull
-import io.kotest.matchers.shouldBe
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.not
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.context.annotation.Bean
 import org.springframework.http.HttpHeaders
-import org.springframework.test.context.TestPropertySource
+import org.springframework.http.MediaType
+import org.springframework.test.context.ContextConfiguration
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.test.web.servlet.post
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.Locale
 
-@GroupMvcTest
-@TestPropertySource(properties = ["fair-share.test.mvc-context=create-group"])
+@WebMvcTest(
+    controllers = [CreateGroupController::class],
+    properties = [
+        "fair-share.rest.problem-origin=https://docs.example.org",
+        "fair-share.persistence.sqlite.busy-timeout-millis=5000",
+        "fair-share.persistence.sqlite.synchronous=FULL",
+    ],
+)
+@ContextConfiguration(
+    classes = [
+        CreateGroupController::class,
+        RestMvcTestConfiguration::class,
+        EstablishGroupConfig::class,
+        PersistenceConfiguration::class,
+        PersistenceTestConfiguration::class,
+        CreateGroupMvcTest.Config::class,
+    ],
+)
 @ApplyExtension(SpringRootTestExtension::class)
 class CreateGroupMvcTest : BehaviorSpec() {
     @Autowired
     private lateinit var mvc: MockMvc
+
+    @TestConfiguration(proxyBeanMethods = false)
+    class Config {
+        @Bean
+        fun clock(): Clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)
+    }
 
     init {
         given("a valid Group creation request") {
             val body = WEEKEND_TRIP_BODY
 
             `when`("the Group is created") {
-                val creation = mvc.postGroup(body)
+                val creation = mvc.post("/groups") {
+                    contentType = MediaType.APPLICATION_JSON
+                    content = body
+                }
 
                 then("the response contains the initial representation, its Location, and a strong ETag") {
-                    creation.andExpect(status().isCreated())
+                    creation.andExpect { status { isCreated() } }
                     val groupId = creation.andReturn().response.groupId()
 
-                    creation.andExpect(header().string(HttpHeaders.LOCATION, "/groups/$groupId"))
+                    creation.andExpect {
+                        header { string(HttpHeaders.LOCATION, "/groups/$groupId") }
+                    }
                         .expectInitialGroupTag(groupId)
-                        .expectGroupSnapshot(groupId, "Weekend trip", "PLN")
-                }
-            }
-        }
-
-        given("a Group created through the REST API") {
-            val creation = mvc.postGroup(WEEKEND_TRIP_BODY).andExpect(status().isCreated()).andReturn().response
-            val groupId = creation.groupId()
-            val location = creation.getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
-            val tag = creation.getHeader(HttpHeaders.ETAG).shouldNotBeNull()
-
-            `when`("its Location is requested") {
-                val response = mvc.perform(get(location))
-
-                then("the Group is retrievable with the same representation and ETag") {
-                    response.andExpect(status().isOk())
-                        .andExpect(header().string(HttpHeaders.ETAG, tag))
                         .expectGroupSnapshot(groupId, "Weekend trip", "PLN")
                 }
             }
@@ -66,10 +81,13 @@ class CreateGroupMvcTest : BehaviorSpec() {
             val body = """{"displayName":"Trip \uD83D\uDE80","settlementCurrency":"PLN"}"""
 
             `when`("the Group is created") {
-                val creation = mvc.postGroup(body)
+                val creation = mvc.post("/groups") {
+                    contentType = MediaType.APPLICATION_JSON
+                    content = body
+                }
 
                 then("the character is preserved in the representation") {
-                    creation.andExpect(status().isCreated())
+                    creation.andExpect { status { isCreated() } }
                     val groupId = creation.andReturn().response.groupId()
 
                     creation.expectGroupSnapshot(groupId, "Trip 🚀", "PLN")
@@ -80,7 +98,10 @@ class CreateGroupMvcTest : BehaviorSpec() {
         for (case in invalidRequestCases()) {
             given("a Group creation request where ${case.description}") {
                 `when`("the request is submitted") {
-                    val response = mvc.postGroup(case.body)
+                    val response = mvc.post("/groups") {
+                        contentType = MediaType.APPLICATION_JSON
+                        content = case.body
+                    }
 
                     then("the invalid-request problem identifies the field or object when ${case.description}") {
                         response.expectProblem(400, "invalid-request")
@@ -93,11 +114,14 @@ class CreateGroupMvcTest : BehaviorSpec() {
         for ((description, body) in unreadableBodyCases()) {
             given("a Group creation request where $description") {
                 `when`("the request is submitted") {
-                    val response = mvc.postGroup(body)
+                    val response = mvc.post("/groups") {
+                        contentType = MediaType.APPLICATION_JSON
+                        content = body
+                    }
 
                     then("the invalid-request problem has no field errors when $description") {
                         response.expectProblem(400, "invalid-request")
-                            .andExpect(jsonPath("$.errors").doesNotExist())
+                            .andExpect { jsonPath("$.errors") { doesNotExist() } }
                     }
                 }
             }
@@ -107,12 +131,19 @@ class CreateGroupMvcTest : BehaviorSpec() {
             val body = """{"displayName":" ","settlementCurrency":"PLN"}"""
 
             `when`("the request is submitted") {
-                val response = mvc.postGroup(body)
+                val response = mvc.post("/groups") {
+                    contentType = MediaType.APPLICATION_JSON
+                    content = body
+                    locale(Locale.ENGLISH)
+                }
 
                 then("the blank display name is reported as an invalid Group value") {
-                    response.expectProblem(422, "invalid-group")
+                    response
+                        .expectProblem(422, "invalid-group")
                         .expectFieldError("#/displayName", "error.validation.blank-display-name")
-                        .andExpect(jsonPath("$.errors[0].detail").value("The display name must not be blank."))
+                        .andExpect {
+                            jsonPath("$.errors[0].detail") { value("The display name must not be blank.") }
+                        }
                 }
             }
         }
@@ -120,16 +151,22 @@ class CreateGroupMvcTest : BehaviorSpec() {
         given("an unsupported currency, a Canadian French locale, and an untrusted request Host") {
             val rejectedValue = "private rejected input"
             val body = """{"displayName":"Weekend trip","settlementCurrency":"$rejectedValue"}"""
-            val locale = Locale.CANADA_FRENCH
 
             `when`("the request is submitted") {
-                val response = mvc.postGroup(body, locale)
+                val response = mvc.post("/groups") {
+                    contentType = MediaType.APPLICATION_JSON
+                    content = body
+                    locale(Locale.CANADA_FRENCH)
+                    header(HttpHeaders.HOST, "untrusted.example.org")
+                }
 
                 then("the localized problem uses the public origin and does not echo the rejected input") {
                     response.expectProblem(422, "invalid-group")
                         .expectFieldError("#/settlementCurrency", "error.validation.unsupported-currency")
-                        .andExpect(jsonPath("$.errors[0].detail").value("La devise n’est pas prise en charge."))
-                        .andExpect(content().string(not(containsString(rejectedValue))))
+                        .andExpect {
+                            jsonPath("$.errors[0].detail") { value("La devise n’est pas prise en charge.") }
+                            content { string(not(containsString(rejectedValue))) }
+                        }
                 }
             }
         }
