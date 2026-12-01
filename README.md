@@ -24,8 +24,9 @@ The backend is organized into five Gradle modules:
 Keep domain framework-independent and organize it around business concepts and capabilities. Group application code by
 feature first, then by role: commands and queries are separate within a feature, and outbound ports live with the
 capabilities that own them. Infrastructure groups code by adapter and technology first (such as REST and SQLite), then
-by feature. Bootstrap composes these explicitly. The first Group slice deliberately allows `spring-tx` in application
-for explicit `TransactionTemplate` use.
+by feature. Application owns the Spring bean definitions for its Group use cases. Bootstrap imports those definitions
+and supplies production adapters and a clock. Application uses `spring-tx` for explicit `TransactionTemplate` use; the
+domain stays framework-independent.
 
 `POST /groups` calls `EstablishGroup` with an `EstablishGroupCommand` to establish a named Group with an explicit
 Settlement currency. Follow the returned `Location` to read that Group with `GET`. Both operations are public. The Group
@@ -76,13 +77,15 @@ protects an explicit application guarantee. Keep technical failure scenarios in 
 dedicated exception handler tests for mapping, safe details and localization. Do not repeat the lower-level failure
 matrix in MVC or acceptance tests. The bootstrap context test checks production wiring.
 
-Group MVC tests use MockMvc without an HTTP server. Each spec reuses its own Spring context and temporary file-based
-SQLite database, provisioned once with the production Liquibase changelog and removed when the context closes after the
-spec. Do not wrap MVC tests in an ambient transaction: each request owns its actual transaction and commit. Use unique
-Group identifiers and isolate checks that compare global row counts from concurrent writers.
+Group MVC tests exercise only the HTTP contract through MockMvc, without an HTTP server. Prepare Groups through POST and
+verify their representations through GET. Inspect recorded events and durable state in application and persistence
+tests, not in MVC. Each MVC spec reuses its own Spring context and file-based SQLite database, provisioned once with the
+production Liquibase changelog and removed when the context closes after the spec. Do not wrap MVC tests in an ambient
+transaction: each request owns its actual transaction and commit.
 
-Mirror production feature and role packages in tests. Keep recording doubles, fixtures and assertions in the owning
-module's test sources unless multiple modules genuinely use them.
+In behavioral specs, prepare each independent scenario in Given, execute the operation in When, and assert in Then.
+Mirror production feature and role packages in tests. Small application recording doubles live in application
+`testFixtures`; keep scenario-specific setup in the owning spec.
 
 ### Triage mutation failures
 
