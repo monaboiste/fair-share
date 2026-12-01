@@ -22,15 +22,18 @@ import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.withTimeout
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.jdbc.core.queryForObject
 import java.sql.SQLException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit.SECONDS
 import javax.sql.DataSource
+import kotlin.time.Duration.Companion.seconds
 
 class SqliteEstablishGroupTest :
     ExpectSpec({
@@ -126,18 +129,18 @@ class SqliteEstablishGroupTest :
             val second = database.establishGroup(connect.wrap(database.newDataSource()))
             val other = EstablishGroupCommand(DisplayName("Other trip"), Currency("EUR"))
 
-            Executors.newFixedThreadPool(2).use { executor ->
-                val firstResult = executor.submit<GroupId> { first(command) }
-                val secondResult = executor.submit<GroupId> { second(other) }
-                val firstId = firstResult.get(10, SECONDS)
-                val secondId = secondResult.get(10, SECONDS)
-                setOf(firstId, secondId).size shouldBe 2
-
-                val reader = database.jdbc(database.newDataSource())
-                reader.assertGroupWriteCount(2)
-                reader.assertEstablished(firstId, command)
-                reader.assertEstablished(secondId, other)
+            val (firstId, secondId) = withTimeout(10.seconds) {
+                awaitAll(
+                    async(Dispatchers.IO) { first(command) },
+                    async(Dispatchers.IO) { second(other) },
+                )
             }
+            setOf(firstId, secondId).size shouldBe 2
+
+            val reader = database.jdbc(database.newDataSource())
+            reader.assertGroupWriteCount(2)
+            reader.assertEstablished(firstId, command)
+            reader.assertEstablished(secondId, other)
         }
     })
 
