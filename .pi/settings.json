@@ -2,6 +2,9 @@
   "packages": [
     "npm:pi-advisor-flow"
   ],
+  "codemode": {
+    "mode": "on"
+  },
   "subagents": {
     "defaultExtensions": []
   }

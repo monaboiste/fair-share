@@ -43,12 +43,17 @@ sufficient unless another applicable instruction requires more.
   effort to the question. Set a turn limit when supported and ask for concise evidence. For example, in Pi call `Agent`
   with `model: openai-codex/gpt-6-luna`, `thinking: medium`, and `max_turns: 8`.
 
-## Code navigation
+## Code navigation and modification
 
-- Use native file tools and CLI search by default. Use an IDE integration such as MCP Steroid only if the current
-  session already exposes it and a read-only semantic query would resolve uncertainty about usages, implementations, or
-  type hierarchy.
-- If the IDE integration is unavailable, continue with native tools and CLI. Report only gaps that affect a conclusion.
+- Prefer IDE-backed semantic operations when MCP Steroid is available and the operation benefits from language or
+  project awareness.
+- Use semantic queries for resolving declarations, usages, implementations, and type hierarchies.
+- Prefer IDE-backed refactoring for symbol renames, moves, signature changes, and other structural transformations.
+- Use native file tools for ordinary code editing, new implementations, tests, and configuration files.
+- If the IDE integration is unavailable or unsuitable, continue with native tools and CLI.
+- Ensure the IDE project matches the current working tree before performing modifications.
+- Report only limitations that materially affect the outcome.
+- Code Mode may orchestrate tool calls but must respect the same tool-selection policy.
 
 ## Review handoff
 
