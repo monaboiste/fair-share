@@ -8,7 +8,7 @@
 
   ```bash
   java_version=$(sed -n 's/^java=//p' .sdkmanrc)
-  export JAVA_HOME="${SDKMAN_DIR:-$HOME/.sdkman}/candidates/java/$java_version"
+  export JAVA_HOME="${SDKMAN_DIR:-$HOME/.local/bin/sdkman}/candidates/java/$java_version"
   ```
 
 - Do not change the global Java default.
