@@ -1,9 +1,9 @@
 package fairshare.infrastructure.persistence.sqlite.groups
 
-import fairshare.application.commands.ports.GroupReadModelProjector
 import fairshare.application.groups.GroupResult
 import fairshare.application.groups.GroupRevision
-import fairshare.application.queries.ports.LoadGroupView
+import fairshare.application.groups.commands.GroupReadModelProjector
+import fairshare.application.groups.queries.LoadGroupView
 import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupEstablished
 import fairshare.domain.groups.GroupEvent

@@ -1,7 +1,7 @@
 package fairshare.infrastructure.rest.groups
 
-import fairshare.application.commands.groups.CreateGroup
-import fairshare.application.commands.groups.CreateGroupCommand
+import fairshare.application.groups.commands.EstablishGroup
+import fairshare.application.groups.commands.EstablishGroupCommand
 import fairshare.domain.groups.DisplayName
 import fairshare.infrastructure.rest.config.RestMvcTestConfiguration
 import io.kotest.core.extensions.ApplyExtension
@@ -35,13 +35,13 @@ class CreateGroupMvcTest : ExpectSpec() {
     private lateinit var mvc: MockMvc
 
     @MockitoBean
-    private lateinit var createGroup: CreateGroup
+    private lateinit var establishGroup: EstablishGroup
 
     init {
 
         expect("creation maps the validated command and returns its committed snapshot and Location") {
-            val command = CreateGroupCommand(snapshot.displayName, snapshot.settlementCurrency)
-            whenever(createGroup(command)).thenReturn(snapshot)
+            val command = EstablishGroupCommand(snapshot.displayName, snapshot.settlementCurrency)
+            whenever(establishGroup(command)).thenReturn(snapshot)
 
             postGroup()
                 .andExpect(status().isCreated())
@@ -49,7 +49,7 @@ class CreateGroupMvcTest : ExpectSpec() {
                 .andExpect(header().string(HttpHeaders.ETAG, GroupTagCodec.encode(snapshot.groupId, snapshot.revision)))
                 .expectGroupSnapshot(snapshot)
 
-            verify(createGroup).invoke(command)
+            verify(establishGroup).invoke(command)
         }
 
         expect("structural errors identify the field or its containing object with a stable code") {
@@ -81,7 +81,7 @@ class CreateGroupMvcTest : ExpectSpec() {
                     .expectProblem(400, "invalid-request")
                     .expectFieldError(pointer, code)
             }
-            verifyNoInteractions(createGroup)
+            verifyNoInteractions(establishGroup)
         }
 
         expect("an invalid root JSON type does not invent a field error") {
@@ -89,7 +89,7 @@ class CreateGroupMvcTest : ExpectSpec() {
                 .expectProblem(400, "invalid-request")
                 .andExpect(jsonPath("$.errors").doesNotExist())
 
-            verifyNoInteractions(createGroup)
+            verifyNoInteractions(establishGroup)
         }
 
         expect("creation rejects malformed, duplicate or trailing JSON") {
@@ -104,13 +104,13 @@ class CreateGroupMvcTest : ExpectSpec() {
             for (body in bodies) {
                 postGroup(body).expectProblem(400, "invalid-request")
             }
-            verifyNoInteractions(createGroup)
+            verifyNoInteractions(establishGroup)
         }
 
         expect("creation preserves a well-formed supplementary Unicode character unchanged") {
             val unicode = snapshot.copy(displayName = DisplayName("Trip 🚀"))
             whenever(
-                createGroup(CreateGroupCommand(unicode.displayName, unicode.settlementCurrency)),
+                establishGroup(EstablishGroupCommand(unicode.displayName, unicode.settlementCurrency)),
             ).thenReturn(unicode)
 
             postGroup("""{"displayName":"Trip \uD83D\uDE80","settlementCurrency":"PLN"}""")
@@ -132,12 +132,12 @@ class CreateGroupMvcTest : ExpectSpec() {
                 .expectFieldError("#/settlementCurrency", "error.validation.unsupported-currency")
                 .andExpect(jsonPath("$.errors[0].detail").value("La devise n’est pas prise en charge."))
 
-            verifyNoInteractions(createGroup)
+            verifyNoInteractions(establishGroup)
         }
 
-        expect("a technical creation failure reports a localized safe internal error and no Location") {
-            val command = CreateGroupCommand(snapshot.displayName, snapshot.settlementCurrency)
-            whenever(createGroup(command)).thenThrow(IllegalStateException("Private write diagnostics"))
+        expect("a technical establishment failure reports a localized safe internal error and no Location") {
+            val command = EstablishGroupCommand(snapshot.displayName, snapshot.settlementCurrency)
+            whenever(establishGroup(command)).thenThrow(IllegalStateException("Private write diagnostics"))
 
             postGroup(locale = Locale.CANADA_FRENCH)
                 .expectSafeInternalError("Une erreur inattendue est survenue.")

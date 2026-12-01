@@ -1,11 +1,11 @@
 package fairshare.bootstrap
 
-import fairshare.application.commands.groups.CreateGroup
-import fairshare.application.commands.groups.CreateGroupCommand
-import fairshare.application.commands.ports.AppendEvents
-import fairshare.application.commands.ports.AppendResult
-import fairshare.application.commands.ports.LoadEvents
-import fairshare.application.queries.groups.GetGroup
+import fairshare.application.events.commands.AppendEvents
+import fairshare.application.events.commands.AppendResult
+import fairshare.application.events.commands.LoadEvents
+import fairshare.application.groups.commands.EstablishGroup
+import fairshare.application.groups.commands.EstablishGroupCommand
+import fairshare.application.groups.queries.GetGroup
 import fairshare.domain.events.EventId
 import fairshare.domain.events.PendingEvent
 import fairshare.domain.events.StreamId
@@ -57,13 +57,13 @@ class ApplicationContextTest : ExpectSpec() {
             transactionTemplate.transactionManager shouldBeSameInstanceAs transactionManager
         }
 
-        expect("the production Group use cases can create and read a Group through the configured database") {
-            val create = context.getBean<CreateGroup>()
+        expect("the production Group use cases can establish and read a Group through the configured database") {
+            val establishGroup = context.getBean<EstablishGroup>()
             val get = context.getBean<GetGroup>()
 
-            val created = create(CreateGroupCommand(DisplayName("Weekend trip"), Currency.of("PLN")))
+            val established = establishGroup(EstablishGroupCommand(DisplayName("Weekend trip"), Currency.of("PLN")))
 
-            get(created.groupId) shouldBe created
+            get(established.groupId) shouldBe established
         }
 
         expect("the production event store can persist and replay both registered Group event types") {

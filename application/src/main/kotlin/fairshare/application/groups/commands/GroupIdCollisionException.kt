@@ -1,4 +1,4 @@
-package fairshare.application.commands.groups
+package fairshare.application.groups.commands
 
 import fairshare.domain.groups.GroupId
 

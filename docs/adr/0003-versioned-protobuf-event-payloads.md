@@ -42,9 +42,9 @@ intermediate dispatcher. Explicit Spring configuration registers the strategies,
 registrations fail when the registry initializes.
 
 `ProtoEventTypeCodec` enforces shared decode failure handling. It removes any partially decoded message from parser
-exceptions and preserves domain validation codes without exposing rejected values. `EncodedEvent` owns bytes independently
-of Protobuf types: copy mutable inputs on construction and return copies on access. If retaining value semantics, use
-content equality and hashing.
+exceptions and preserves domain validation codes without exposing rejected values. `EncodedEvent` owns bytes
+independently of Protobuf types: copy mutable inputs on construction and return copies on access. If retaining value
+semantics, use content equality and hashing.
 
 ## Persistence and failure boundary
 

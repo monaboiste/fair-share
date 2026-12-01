@@ -1,4 +1,4 @@
-package fairshare.application.commands.ports
+package fairshare.application.events.commands
 
 import fairshare.domain.events.StreamRevision
 import io.kotest.assertions.throwables.shouldThrow

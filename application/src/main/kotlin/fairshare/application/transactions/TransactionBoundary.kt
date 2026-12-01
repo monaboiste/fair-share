@@ -1,9 +1,9 @@
-package fairshare.application.groups
+package fairshare.application.transactions
 
 import org.springframework.transaction.support.TransactionSynchronizationManager
 
 internal fun rejectAmbientTransaction() {
     check(!TransactionSynchronizationManager.isActualTransactionActive()) {
-        "Group operations require entry outside an ambient transaction"
+        "Application operations require entry outside an ambient transaction"
     }
 }

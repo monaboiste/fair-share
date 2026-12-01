@@ -1,9 +1,8 @@
-package fairshare.application.queries.groups
+package fairshare.application.groups.queries
 
 import fairshare.application.groups.GroupNotFoundException
 import fairshare.application.groups.GroupResult
-import fairshare.application.groups.rejectAmbientTransaction
-import fairshare.application.queries.ports.LoadGroupView
+import fairshare.application.transactions.rejectAmbientTransaction
 import fairshare.domain.groups.GroupId
 
 /** Returns one fresh committed Group view without loading its event history. */

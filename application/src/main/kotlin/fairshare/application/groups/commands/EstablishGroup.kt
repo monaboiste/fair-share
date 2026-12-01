@@ -1,11 +1,10 @@
-package fairshare.application.commands.groups
+package fairshare.application.groups.commands
 
-import fairshare.application.commands.ports.AppendEvents
-import fairshare.application.commands.ports.AppendResult
-import fairshare.application.commands.ports.GroupReadModelProjector
+import fairshare.application.events.commands.AppendEvents
+import fairshare.application.events.commands.AppendResult
 import fairshare.application.groups.GroupResult
 import fairshare.application.groups.GroupRevision
-import fairshare.application.groups.rejectAmbientTransaction
+import fairshare.application.transactions.rejectAmbientTransaction
 import fairshare.domain.events.EventId
 import fairshare.domain.events.PendingEvent
 import fairshare.domain.events.StreamId
@@ -18,10 +17,10 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 
 /** The caller's validated inputs for a new Group. */
-public data class CreateGroupCommand(val displayName: DisplayName, val settlementCurrency: Currency)
+public data class EstablishGroupCommand(val displayName: DisplayName, val settlementCurrency: Currency)
 
 /** Establishes a Group and returns its initial committed view and revision. */
-public class CreateGroup(
+public class EstablishGroup(
     private val appendEvents: AppendEvents,
     private val projector: GroupReadModelProjector,
     private val transactions: TransactionTemplate,
@@ -35,7 +34,7 @@ public class CreateGroup(
      *
      * @throws IllegalStateException if called within an ambient transaction.
      */
-    public operator fun invoke(command: CreateGroupCommand): GroupResult {
+    public operator fun invoke(command: EstablishGroupCommand): GroupResult {
         rejectAmbientTransaction()
         val group = Group.establish(
             id = newGroupId(),

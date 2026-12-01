@@ -1,4 +1,4 @@
-package fairshare.application.commands.ports
+package fairshare.application.groups.commands
 
 import fairshare.application.groups.GroupRevision
 import fairshare.domain.groups.GroupEvent
