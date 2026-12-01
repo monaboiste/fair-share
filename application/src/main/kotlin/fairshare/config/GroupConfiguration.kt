@@ -14,14 +14,14 @@ import java.time.Clock
 /** Imports the Group use cases. The importing application supplies the ports, transaction template, and clock. */
 @Configuration(proxyBeanMethods = false)
 @Import(GroupConfiguration.EstablishGroupConfig::class, GroupConfiguration.GetGroupConfig::class)
-public class GroupConfiguration {
+internal class GroupConfiguration {
 
     /** Spring wiring for the Group establishment use case. */
     @Configuration(proxyBeanMethods = false)
-    public class EstablishGroupConfig {
+    internal class EstablishGroupConfig {
         /** Builds the use case with the supplied write ports, transaction template, and clock. */
         @Bean
-        public fun establishGroup(
+        internal fun establishGroup(
             appendEvents: AppendEvents,
             projector: GroupReadModelProjector,
             transactions: TransactionTemplate,
@@ -31,9 +31,9 @@ public class GroupConfiguration {
 
     /** Spring wiring for the Group retrieval use case. */
     @Configuration(proxyBeanMethods = false)
-    public class GetGroupConfig {
+    internal class GetGroupConfig {
         /** Builds the use case with the supplied Group view port. */
         @Bean
-        public fun getGroup(loadGroupView: LoadGroupView): GetGroup = GetGroup(loadGroupView)
+        internal fun getGroup(loadGroupView: LoadGroupView): GetGroup = GetGroup(loadGroupView)
     }
 }

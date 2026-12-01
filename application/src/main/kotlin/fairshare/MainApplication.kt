@@ -4,9 +4,9 @@ import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
 
 @SpringBootApplication(proxyBeanMethods = false)
-public class MainApplication
+internal class MainApplication
 
 @Suppress("SpreadOperator")
-public fun main(args: Array<String>) {
+internal fun main(args: Array<String>) {
     runApplication<MainApplication>(*args)
 }

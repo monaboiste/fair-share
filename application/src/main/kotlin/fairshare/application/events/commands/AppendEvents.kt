@@ -5,7 +5,7 @@ import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
 
 /** Writes event batches with optimistic concurrency control. */
-public fun interface AppendEvents {
+internal fun interface AppendEvents {
     /**
      * Records a nonempty batch at the expected stream revision in the caller's write transaction.
      *
@@ -19,5 +19,5 @@ public fun interface AppendEvents {
      *
      * @throws IllegalArgumentException if [events] is empty.
      */
-    public fun append(streamId: StreamId, expectedRevision: StreamRevision, events: List<PendingEvent>): AppendResult
+    fun append(streamId: StreamId, expectedRevision: StreamRevision, events: List<PendingEvent>): AppendResult
 }

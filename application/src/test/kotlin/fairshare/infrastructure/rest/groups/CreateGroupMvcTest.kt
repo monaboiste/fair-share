@@ -149,7 +149,7 @@ class CreateGroupMvcTest : BehaviorSpec() {
                     header(HttpHeaders.HOST, "untrusted.example.org")
                 }
 
-                then("the localized problem uses the public origin and does not echo the rejected input") {
+                then("the localized problem uses the internal origin and does not echo the rejected input") {
                     response.expectProblem(422, "invalid-group")
                         .expectFieldError("#/settlementCurrency", "error.validation.unsupported-currency")
                         .andExpect {

@@ -14,10 +14,10 @@ import org.springframework.transaction.support.TransactionOperations
 import java.time.Clock
 
 /** The caller's validated inputs for a new Group. */
-public data class EstablishGroupCommand(val displayName: DisplayName, val settlementCurrency: Currency)
+internal data class EstablishGroupCommand(val displayName: DisplayName, val settlementCurrency: Currency)
 
 /** Establishes a Group and returns its identifier only after the transaction commits successfully. */
-public class EstablishGroup(
+internal class EstablishGroup(
     private val stream: AppendEvents,
     private val projector: GroupReadModelProjector,
     private val tx: TransactionOperations,
@@ -29,7 +29,7 @@ public class EstablishGroup(
      *
      * @throws IllegalStateException if called within an ambient transaction.
      */
-    public operator fun invoke(command: EstablishGroupCommand): GroupId {
+    internal operator fun invoke(command: EstablishGroupCommand): GroupId {
         rejectAmbientTransaction()
 
         val group = Group.establish(

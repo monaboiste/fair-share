@@ -9,4 +9,4 @@ import org.springframework.context.annotation.Import
 /** Assembles the durable event codecs and SQLite persistence adapters. */
 @Configuration(proxyBeanMethods = false)
 @Import(EventCodecConfiguration::class, GroupEventCodecConfiguration::class, SqliteConfiguration::class)
-public class PersistenceConfiguration
+internal class PersistenceConfiguration
