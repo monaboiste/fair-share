@@ -3,20 +3,20 @@ package fairshare.infrastructure.persistence.sqlite.events
 import com.google.protobuf.InvalidProtocolBufferException
 import fairshare.domain.events.DomainEvent
 import fairshare.domain.groups.DisplayName
-import fairshare.domain.groups.GroupCreated
+import fairshare.domain.groups.GroupEstablished
 import fairshare.domain.groups.SettlementCurrencyChanged
 import fairshare.domain.money.Currency
 import fairshare.domain.validation.InvalidInputException
-import fairshare.infrastructure.persistence.sqlite.events.protobuf.GroupCreatedV1
+import fairshare.infrastructure.persistence.sqlite.events.protobuf.GroupEstablishedV1
 import fairshare.infrastructure.persistence.sqlite.events.protobuf.SettlementCurrencyChangedV1
 
 internal object GroupEventCodec : EventCodec {
-    private const val GROUP_CREATED = "group-created"
+    private const val GROUP_ESTABLISHED = "group-established"
     private const val SETTLEMENT_CURRENCY_CHANGED = "settlement-currency-changed"
     private const val V1 = 1
 
     override fun encode(event: DomainEvent): EncodedEvent = when (event) {
-        is GroupCreated -> encodeCreation(event)
+        is GroupEstablished -> encodeEstablishment(event)
 
         is SettlementCurrencyChanged -> EncodedEvent(
             SETTLEMENT_CURRENCY_CHANGED,
@@ -32,7 +32,7 @@ internal object GroupEventCodec : EventCodec {
 
     override fun decode(event: EncodedEvent): DomainEvent = try {
         when (event.type to event.version) {
-            GROUP_CREATED to V1 -> decodeCreation(event.payload)
+            GROUP_ESTABLISHED to V1 -> decodeEstablishment(event.payload)
             SETTLEMENT_CURRENCY_CHANGED to V1 -> decodeCurrencyChange(event.payload)
             else -> unsupportedFormat(event)
         }
@@ -50,27 +50,31 @@ internal object GroupEventCodec : EventCodec {
     private fun redactedValidationCause(failure: InvalidInputException): InvalidInputException =
         InvalidInputException(failure.code, failure.code.id)
 
-    private fun encodeCreation(event: GroupCreated): EncodedEvent {
+    private fun encodeEstablishment(event: GroupEstablished): EncodedEvent {
         val displayName = event.displayName.value
         // Protobuf's Java writer otherwise replaces unpaired UTF-16 surrogates.
         require(Charsets.UTF_8.newEncoder().canEncode(displayName)) { "Display name cannot be encoded as UTF-8" }
-        val payload = GroupCreatedV1.newBuilder()
+        val payload = GroupEstablishedV1.newBuilder()
             .setDisplayName(displayName)
             .setSettlementCurrency(event.settlementCurrency.code)
             .build()
-        return EncodedEvent(GROUP_CREATED, V1, payload.toByteArray())
+        return EncodedEvent(GROUP_ESTABLISHED, V1, payload.toByteArray())
     }
 
-    private fun decodeCreation(bytes: ByteArray): GroupCreated {
-        val payload = GroupCreatedV1.parseFrom(bytes)
-        require(payload.unknownFields.asMap().isEmpty()) { "Unknown group-created v1 fields" }
-        val displayName = requiredField(payload.hasDisplayName(), payload.displayName, "group-created v1 display name")
+    private fun decodeEstablishment(bytes: ByteArray): GroupEstablished {
+        val payload = GroupEstablishedV1.parseFrom(bytes)
+        require(payload.unknownFields.asMap().isEmpty()) { "Unknown group-established v1 fields" }
+        val displayName = requiredField(
+            payload.hasDisplayName(),
+            payload.displayName,
+            "group-established v1 display name",
+        )
         val settlementCurrency = requiredField(
             payload.hasSettlementCurrency(),
             payload.settlementCurrency,
-            "group-created v1 Settlement currency",
+            "group-established v1 Settlement currency",
         )
-        return GroupCreated(DisplayName(displayName), Currency.of(settlementCurrency))
+        return GroupEstablished(DisplayName(displayName), Currency.of(settlementCurrency))
     }
 
     private fun decodeCurrencyChange(bytes: ByteArray): SettlementCurrencyChanged {

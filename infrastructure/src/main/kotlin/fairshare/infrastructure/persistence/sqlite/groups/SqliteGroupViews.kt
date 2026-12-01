@@ -5,7 +5,7 @@ import fairshare.application.groups.GroupResult
 import fairshare.application.groups.GroupRevision
 import fairshare.application.queries.ports.LoadGroupView
 import fairshare.domain.groups.DisplayName
-import fairshare.domain.groups.GroupCreated
+import fairshare.domain.groups.GroupEstablished
 import fairshare.domain.groups.GroupEvent
 import fairshare.domain.groups.GroupId
 import fairshare.domain.money.Currency
@@ -23,7 +23,7 @@ internal class SqliteGroupViews(private val jdbc: NamedParameterJdbcTemplate) :
     override fun project(groupId: GroupId, revision: GroupRevision, events: List<GroupEvent>) {
         requireWritableTransaction(dataSource)
         val event = events.singleOrNull()
-        check(event is GroupCreated) { "Group projection requires a single GroupCreated event" }
+        check(event is GroupEstablished) { "Group projection requires a single GroupEstablished event" }
         val parameters = mapOf(
             "groupId" to groupId.value,
             "revision" to revision.value,

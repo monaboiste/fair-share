@@ -20,7 +20,7 @@ import java.time.Clock
 /** The caller's validated inputs for a new Group. */
 public data class CreateGroupCommand(val displayName: DisplayName, val settlementCurrency: Currency)
 
-/** Creates a Group and returns its initial committed view and revision. */
+/** Establishes a Group and returns its initial committed view and revision. */
 public class CreateGroup(
     private val appendEvents: AppendEvents,
     private val projector: GroupReadModelProjector,
@@ -37,7 +37,7 @@ public class CreateGroup(
      */
     public operator fun invoke(command: CreateGroupCommand): GroupResult {
         rejectAmbientTransaction()
-        val group = Group.create(
+        val group = Group.establish(
             id = newGroupId(),
             displayName = command.displayName,
             settlementCurrency = command.settlementCurrency,

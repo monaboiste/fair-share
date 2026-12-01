@@ -5,7 +5,7 @@ import fairshare.domain.groups.GroupEvent
 import fairshare.domain.groups.GroupId
 
 /**
- * Applies recorded Group facts to the read model. The current live write path supports only a single creation event.
+ * Applies recorded Group facts to the read model. The live write path supports only a single establishment event.
  */
 public fun interface GroupReadModelProjector {
     /**

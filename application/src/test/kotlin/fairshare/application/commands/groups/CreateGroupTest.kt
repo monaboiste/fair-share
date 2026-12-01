@@ -11,7 +11,7 @@ import fairshare.domain.events.PendingEvent
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.DisplayName
-import fairshare.domain.groups.GroupCreated
+import fairshare.domain.groups.GroupEstablished
 import fairshare.domain.groups.GroupId
 import fairshare.domain.money.Currency
 import io.kotest.assertions.throwables.shouldThrow
@@ -33,7 +33,7 @@ import java.util.UUID
 
 class CreateGroupTest :
     ExpectSpec({
-        expect("creation projects the appended fact and returns its local candidate at the assigned revision") {
+        expect("establishing a Group projects its fact and returns the local state at the assigned revision") {
             val tx = RecordingTransactionManager()
             val expected = GroupResult(groupId, name, currency, GroupRevision(7))
             val recordingClock = object : Clock() {
@@ -52,7 +52,7 @@ class CreateGroupTest :
                 { stream, revision, events ->
                     stream shouldBe StreamId(groupId.value)
                     revision shouldBe StreamRevision.INITIAL
-                    events shouldBe listOf(PendingEvent(eventId, clock.instant(), GroupCreated(name, currency)))
+                    events shouldBe listOf(PendingEvent(eventId, clock.instant(), GroupEstablished(name, currency)))
                     appendedFact = events.single().payload
                     tx.operations += "append"
                     TransactionSynchronizationManager.isActualTransactionActive() shouldBe true
@@ -191,7 +191,7 @@ class CreateGroupTest :
             tx.operations shouldBe listOf("begin", "project", "commit")
         }
 
-        expect("creation rejects an ambient transaction before generating metadata or appending") {
+        expect("establishing a Group rejects an ambient transaction before generating metadata or appending") {
             val tx = RecordingTransactionManager()
             val create = CreateGroup(
                 { _, _, _ -> throw AssertionError("must not append") },
