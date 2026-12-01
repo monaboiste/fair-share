@@ -1,41 +1,81 @@
 package fairshare.infrastructure.rest.groups
 
+import fairshare.application.groups.GroupConfiguration.EstablishGroupConfig
+import fairshare.application.groups.GroupConfiguration.GetGroupConfig
+import fairshare.infrastructure.persistence.PersistenceConfiguration
+import fairshare.infrastructure.persistence.PersistenceTestConfiguration
+import fairshare.infrastructure.rest.config.RestMvcTestConfiguration
 import fairshare.infrastructure.rest.error.expectProblem
 import io.kotest.core.extensions.ApplyExtension
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.extensions.spring.SpringRootTestExtension
 import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.context.annotation.Bean
 import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpServletResponse
-import org.springframework.test.context.TestPropertySource
+import org.springframework.test.context.ContextConfiguration
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.ResultActions
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.Locale
 import java.util.UUID
 
-@GroupMvcTest
-@TestPropertySource(properties = ["fair-share.test.mvc-context=get-group"])
+@WebMvcTest(
+    controllers = [CreateGroupController::class, GetGroupController::class],
+    properties = [
+        "fair-share.rest.problem-origin=https://docs.example.org",
+        "fair-share.persistence.sqlite.busy-timeout-millis=5000",
+        "fair-share.persistence.sqlite.synchronous=FULL",
+    ],
+)
+@ContextConfiguration(
+    classes = [
+        CreateGroupController::class,
+        GetGroupController::class,
+        RestMvcTestConfiguration::class,
+        EstablishGroupConfig::class,
+        GetGroupConfig::class,
+        PersistenceConfiguration::class,
+        PersistenceTestConfiguration::class,
+        GetGroupMvcTest.Config::class,
+    ],
+)
 @ApplyExtension(SpringRootTestExtension::class)
 class GetGroupMvcTest : BehaviorSpec() {
     @Autowired
     private lateinit var mvc: MockMvc
 
+    @TestConfiguration(proxyBeanMethods = false)
+    class Config {
+        @Bean
+        fun clock(): Clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)
+    }
+
     init {
-        given("an established Group") {
+        given("a Group created through the REST API") {
             val creation = establishWeekendTrip()
             val groupId = creation.groupId()
             val location = creation.getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
+            val tag = creation.getHeader(HttpHeaders.ETAG).shouldNotBeNull()
 
-            `when`("the Group is requested without a validator") {
-                val response = mvc.perform(get(location))
+            `when`("its Location is requested without a validator") {
+                val response = mvc.get(location)
 
-                then("the committed representation is private and revalidatable") {
-                    response.andExpect(status().isOk())
+                then("the same representation and ETag are returned with private revalidation") {
+                    location shouldBe "/groups/$groupId"
+                    response.andExpect {
+                        status { isOk() }
+                        header { string(HttpHeaders.ETAG, tag) }
+                    }
                         .expectInitialGroupTag(groupId)
                         .expectPrivateRevalidation()
                         .expectGroupSnapshot(groupId, "Weekend trip", "PLN")
@@ -49,7 +89,9 @@ class GetGroupMvcTest : BehaviorSpec() {
             val tag = creation.getHeader(HttpHeaders.ETAG).shouldNotBeNull()
 
             `when`("the Group is requested with the current validator") {
-                val response = mvc.perform(get(location).header(HttpHeaders.IF_NONE_MATCH, tag))
+                val response = mvc.get(location) {
+                    header(HttpHeaders.IF_NONE_MATCH, tag)
+                }
 
                 then("the response is not modified and contains the ETag but no body") {
                     response.expectNotModified(tag)
@@ -64,7 +106,9 @@ class GetGroupMvcTest : BehaviorSpec() {
             val tagList = "\"another\", W/$tag"
 
             `when`("the Group is requested with that list of validators") {
-                val response = mvc.perform(get(location).header(HttpHeaders.IF_NONE_MATCH, tagList))
+                val response = mvc.get(location) {
+                    header(HttpHeaders.IF_NONE_MATCH, tagList)
+                }
 
                 then("the weak match yields a not-modified response with the strong ETag and no body") {
                     response.expectNotModified(tag)
@@ -80,11 +124,15 @@ class GetGroupMvcTest : BehaviorSpec() {
             val validator = "\"another\""
 
             `when`("the Group is requested with the nonmatching validator") {
-                val response = mvc.perform(get(location).header(HttpHeaders.IF_NONE_MATCH, validator))
+                val response = mvc.get(location) {
+                    header(HttpHeaders.IF_NONE_MATCH, validator)
+                }
 
                 then("the current representation and its validator are returned") {
-                    response.andExpect(status().isOk())
-                        .andExpect(header().string(HttpHeaders.ETAG, tag))
+                    response.andExpect {
+                        status { isOk() }
+                        header { string(HttpHeaders.ETAG, tag) }
+                    }
                         .expectPrivateRevalidation()
                         .expectGroupSnapshot(groupId, "Weekend trip", "PLN")
                 }
@@ -95,7 +143,9 @@ class GetGroupMvcTest : BehaviorSpec() {
             val groupId = UUID.randomUUID()
 
             `when`("the Group is requested without a validator") {
-                val response = mvc.perform(get("/groups/$groupId"))
+                val response = mvc.get("/groups/$groupId") {
+                    locale(Locale.ENGLISH)
+                }
 
                 then("a not-found problem is returned") {
                     response.expectGroupNotFound()
@@ -107,7 +157,10 @@ class GetGroupMvcTest : BehaviorSpec() {
             val groupId = UUID.randomUUID()
 
             `when`("the Group is requested conditionally") {
-                val response = mvc.perform(get("/groups/$groupId").header(HttpHeaders.IF_NONE_MATCH, "*"))
+                val response = mvc.get("/groups/$groupId") {
+                    header(HttpHeaders.IF_NONE_MATCH, "*")
+                    locale(Locale.ENGLISH)
+                }
 
                 then("a not-found problem is still returned") {
                     response.expectGroupNotFound()
@@ -118,7 +171,10 @@ class GetGroupMvcTest : BehaviorSpec() {
         for ((description, id) in invalidIdentifiers()) {
             given("an invalid Group identifier: $description") {
                 `when`("the Group is requested with a wildcard validator") {
-                    val response = mvc.perform(get("/groups/$id").header(HttpHeaders.IF_NONE_MATCH, "*"))
+                    val response = mvc.get("/groups/$id") {
+                        header(HttpHeaders.IF_NONE_MATCH, "*")
+                        locale(Locale.ENGLISH)
+                    }
 
                     then("the invalid path identifier yields a not-found problem for $description") {
                         response.expectGroupNotFound()
@@ -128,19 +184,25 @@ class GetGroupMvcTest : BehaviorSpec() {
         }
     }
 
-    private fun establishWeekendTrip(): MockHttpServletResponse = mvc.postGroup(WEEKEND_TRIP_BODY)
-        .andExpect(status().isCreated())
+    private fun establishWeekendTrip(): MockHttpServletResponse = mvc.post("/groups") {
+        contentType = MediaType.APPLICATION_JSON
+        content = WEEKEND_TRIP_BODY
+    }
+        .andExpect { status { isCreated() } }
         .andReturn().response
 
-    private fun ResultActions.expectNotModified(currentTag: String): ResultActions = andExpect(status().isNotModified())
-        .andExpect(header().string(HttpHeaders.ETAG, currentTag))
-        .expectPrivateRevalidation()
-        .andExpect(content().string(""))
+    private fun ResultActionsDsl.expectNotModified(currentTag: String): ResultActionsDsl = andExpect {
+        status { isNotModified() }
+        header { string(HttpHeaders.ETAG, currentTag) }
+        content { string("") }
+    }.expectPrivateRevalidation()
 
-    private fun ResultActions.expectGroupNotFound(): ResultActions = expectProblem(404, "group-not-found")
+    private fun ResultActionsDsl.expectGroupNotFound(): ResultActionsDsl = expectProblem(404, "group-not-found")
         .expectPrivateRevalidation()
-        .andExpect(jsonPath("$.detail").value("The Group was not found."))
-        .andExpect(jsonPath("$.errors").doesNotExist())
+        .andExpect {
+            jsonPath("$.detail") { value("The Group was not found.") }
+            jsonPath("$.errors") { doesNotExist() }
+        }
 }
 
 private fun invalidIdentifiers() = mapOf(

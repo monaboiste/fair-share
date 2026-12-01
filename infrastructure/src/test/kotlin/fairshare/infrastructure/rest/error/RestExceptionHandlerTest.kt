@@ -21,11 +21,11 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.http.ProblemDetail
 import org.springframework.mock.web.MockHttpServletRequest
-import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
@@ -61,16 +61,21 @@ class RestExceptionHandlerTest :
             val failure = IllegalStateException("Private write diagnostics")
             val mvc = failureMvc(failure)
 
-            mvc.perform(post("/failing-operation").locale(Locale.CANADA_FRENCH))
+            mvc.post("/failing-operation") {
+                locale(Locale.CANADA_FRENCH)
+            }
                 .expectSafeInternalError("Une erreur inattendue est survenue.", checkNotNull(failure.message))
-                .andExpect(header().doesNotExist(HttpHeaders.LOCATION))
+                .andExpect { header { doesNotExist(HttpHeaders.LOCATION) } }
         }
 
         expect("validation of a persisted value is not a caller error and does not expose diagnostics") {
             val failure = InvalidInputException(ValidationErrorCode.UNSUPPORTED_CURRENCY, "Private stored value")
             val mvc = failureMvc(failure)
 
-            mvc.perform(get("/failing-operation").header(HttpHeaders.IF_NONE_MATCH, "\"previous\""))
+            mvc.get("/failing-operation") {
+                header(HttpHeaders.IF_NONE_MATCH, "\"previous\"")
+                locale(Locale.ENGLISH)
+            }
                 .expectSafeInternalError("An unexpected error occurred.", checkNotNull(failure.message))
         }
 
@@ -78,7 +83,9 @@ class RestExceptionHandlerTest :
             val failure = IllegalArgumentException("Private query diagnostics")
             val mvc = failureMvc(failure)
 
-            mvc.perform(get("/failing-operation"))
+            mvc.get("/failing-operation") {
+                locale(Locale.ENGLISH)
+            }
                 .expectSafeInternalError("An unexpected error occurred.", checkNotNull(failure.message))
         }
 
@@ -138,13 +145,14 @@ private fun failureMvc(failure: RuntimeException) = MockMvcBuilders.standaloneSe
     )
     .build()
 
-private fun ResultActions.expectSafeInternalError(detail: String, diagnostic: String): ResultActions =
-    expectProblem(500, "internal-error")
-        .andExpect(jsonPath("$.title").value("Internal server error"))
-        .andExpect(jsonPath("$.detail").value(detail))
-        .andExpect(jsonPath("$.errors").doesNotExist())
-        .andExpect(header().doesNotExist(HttpHeaders.ETAG))
-        .andExpect(content().string(not(containsString(diagnostic))))
+private fun ResultActionsDsl.expectSafeInternalError(detail: String, diagnostic: String): ResultActionsDsl =
+    expectProblem(500, "internal-error").andExpect {
+        jsonPath("$.title") { value("Internal server error") }
+        jsonPath("$.detail") { value(detail) }
+        jsonPath("$.errors") { doesNotExist() }
+        header { doesNotExist(HttpHeaders.ETAG) }
+        content { string(not(containsString(diagnostic))) }
+    }
 
 @RestController
 private class FailingOperationController(private val failure: RuntimeException) {
