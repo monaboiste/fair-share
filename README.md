@@ -33,9 +33,8 @@ ETag identifies a committed snapshot, not a credential. GET supports revalidatio
 
 Give each REST operation its own controller and API interface. Declare the HTTP mapping on the interface and inject only
 that operation's application use case into its controller. Discover controllers through REST package component scanning.
-Each MVC slice selects only its controller and mocks only its use case. For new mutation endpoints, test requests with
-both argument conversion and body validation or precondition failures to verify the operation's specified error
-precedence.
+For new mutation endpoints, test requests with both argument conversion and body validation or precondition failures to
+verify the operation's specified error precedence.
 
 When establishing a Group, the application derives its initial state before opening a write transaction. The SQLite
 event store encodes the batch as versioned Protobuf before the conditional append. In the same transaction, the command
@@ -61,6 +60,29 @@ or commit failure.
 The supported deployment uses local, file-backed SQLite with `synchronous=FULL` by default. Provision `WAL` before
 starting the application. In WAL mode, the writable database directory must accommodate the adjacent `-wal` and `-shm`
 files. Application connections do not set journal mode.
+
+### Testing strategy
+
+| Level       | Responsibility and dependencies                                                                                                              |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domain      | Business rules, invariants, events and rehydration with real domain objects.                                                                 |
+| Application | Use case orchestration, transaction coordination and failure propagation with small recording doubles for outbound ports.                    |
+| Persistence | SQL, serialization, transactions, consistency and concurrent writes against real SQLite.                                                     |
+| MVC         | Functional HTTP contracts, request validation and serialization through selected controllers, real use cases and production SQLite adapters. |
+| Acceptance  | Black-box behavior of the deployed application running via Docker Compose.                                                                   |
+
+Prefer inexpensive real components and assertions on observable outcomes. Assert call order or transaction state when it
+protects an explicit application guarantee. Keep technical failure scenarios in application and persistence tests; use
+dedicated exception handler tests for mapping, safe details and localization. Do not repeat the lower-level failure
+matrix in MVC or acceptance tests. The bootstrap context test checks production wiring.
+
+Group MVC tests use MockMvc without an HTTP server. Each spec reuses its own Spring context and temporary file-based
+SQLite database, provisioned once with the production Liquibase changelog and removed when the context closes after the
+spec. Do not wrap MVC tests in an ambient transaction: each request owns its actual transaction and commit. Use unique
+Group identifiers and isolate checks that compare global row counts from concurrent writers.
+
+Mirror production feature and role packages in tests. Keep recording doubles, fixtures and assertions in the owning
+module's test sources unless multiple modules genuinely use them.
 
 ### Triage mutation failures
 
