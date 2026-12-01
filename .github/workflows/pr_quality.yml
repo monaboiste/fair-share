@@ -50,6 +50,9 @@ jobs:
           :dependencyAnalysisCheck
           coverageCheck
 
+      - name: Check executable JAR for Docker
+        run: test -s application/build/libs/fair-share.jar
+
       - name: Summarize quality checks
         if: ${{ !cancelled() }}
         run: |

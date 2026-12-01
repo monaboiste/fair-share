@@ -317,7 +317,7 @@ def mutation_triage(module: str | None, limit: int) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("kind", choices=["verify", "mutation", "mutation-triage"])
-    parser.add_argument("--module", help="Gradle module path for mutation-triage, e.g. :infrastructure")
+    parser.add_argument("--module", help="Gradle module path for mutation-triage, e.g. :application")
     parser.add_argument("--limit", type=int, help="Maximum rows for mutation-triage (default: 20)")
     args = parser.parse_args()
 

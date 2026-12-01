@@ -64,9 +64,9 @@ rebuild require the exact schema version of the running application, including a
 
 ## Build and compatibility checks
 
-Apply Google's Protobuf Gradle plugin through a scoped persistence convention used only by `infrastructure`. Generate
-full Java messages into a dedicated package for Kotlin to consume; no Kotlin message DSL or checked-in generated code.
-Pin the plugin and `protoc` in the version catalog, aligning the compiler with the full `protobuf-java` runtime resolved
+Apply Google's Protobuf Gradle plugin through a scoped persistence convention used only by `application`. Generate full
+Java messages into a dedicated package for Kotlin to consume; no Kotlin message DSL or checked-in generated code. Pin
+the plugin and `protoc` in the version catalog, aligning the compiler with the full `protobuf-java` runtime resolved
 from the Spring Boot BOM. Scope any applicable coverage, mutation, formatting, or static analysis exclusions to
 generated code only. Keep existing thresholds and handwritten code checks.
 

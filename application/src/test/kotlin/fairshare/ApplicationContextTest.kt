@@ -1,4 +1,4 @@
-package fairshare.bootstrap
+package fairshare
 
 import fairshare.infrastructure.persistence.PersistenceTestDatabase
 import io.kotest.core.extensions.ApplyExtension

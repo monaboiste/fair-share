@@ -35,8 +35,8 @@ specified in [ADR 0005](0005-group-revision-etags-and-no-op-writes.md).
 Application uses `spring-tx` directly as a deliberate exception to framework independence. Group commands take Spring's
 `TransactionOperations` through constructor injection; production wiring supplies a `TransactionTemplate`. There is no
 `@Transactional`, component scanning, or custom transaction abstraction in application. Domain remains
-framework-independent. Infrastructure configures the `PlatformTransactionManager` and transaction-participating
-persistence adapters; bootstrap wires them.
+framework-independent. The persistence adapter configures the `PlatformTransactionManager` and transaction-participating
+adapters; `fairshare.config` wires them into the use cases.
 
 Reject ambient transactions at command entry. The configured transaction operations must start a new physical writable
 transaction rather than join or suspend a caller's transaction. The command does not check the callback's transaction

@@ -47,10 +47,10 @@ Use the same identifier as the `errors[].code` value and the `MessageSource` key
 failures, resolve the public detail using a namespaced key and let `type` identify the problem to clients. Do not add a
 top-level `code` to the response.
 
-Keep public messages in `infrastructure/src/main/resources/messages.properties` (English initially). Use safe arguments
-and a safe default if a message is missing. Exception messages are diagnostic only; never copy them into public
-responses. Do not translate machine-readable codes, problem URIs or JSON pointers. Preserve Spring's own message
-resolution conventions for built-in exceptions where applicable.
+Keep public messages in `application/src/main/resources/messages.properties` (English initially). Use safe arguments and
+a safe default if a message is missing. Exception messages are diagnostic only; never copy them into public responses.
+Do not translate machine-readable codes, problem URIs or JSON pointers. Preserve Spring's own message resolution
+conventions for built-in exceptions where applicable.
 
 ## REST translation
 

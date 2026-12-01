@@ -11,22 +11,20 @@ so that historical settlements remain consistent.
 
 ## Backend
 
-The backend is organized into five Gradle modules:
+The backend has two production Gradle modules and an independent acceptance-test module:
 
-| Module             | Responsibility                                            |
-| ------------------ | --------------------------------------------------------- |
-| `domain`           | Domain models, business rules and domain events           |
-| `application`      | Commands and queries, use cases and their required ports  |
-| `infrastructure`   | REST and persistence adapters                             |
-| `bootstrap`        | Spring Boot startup, wiring and external configuration    |
-| `acceptance-tests` | Black-box HTTP tests of an externally running application |
+| Module             | Responsibility                                                   |
+| ------------------ | ---------------------------------------------------------------- |
+| `domain`           | Domain models, business rules and domain events                  |
+| `application`      | Spring Boot executable, use cases, ports and production adapters |
+| `acceptance-tests` | Black-box HTTP tests of an externally running application        |
 
-Keep domain framework-independent and organize it around business concepts and capabilities. Group application code by
-feature first, then by role: commands and queries are separate within a feature, and outbound ports live with the
-capabilities that own them. Infrastructure groups code by adapter and technology first (such as REST and SQLite), then
-by feature. Application owns the Spring bean definitions for its Group use cases. Bootstrap imports those definitions
-and supplies production adapters and a clock. Application uses `spring-tx` for explicit `TransactionTemplate` use; the
-domain stays framework-independent.
+Keep domain framework-independent and organize it around business concepts and capabilities. Inside `application`,
+`fairshare.application` groups use cases by feature, then by role: commands and queries are separate within a feature,
+and outbound ports live with the capabilities that own them. `fairshare.infrastructure` groups adapters by technology
+(such as REST and SQLite), then by feature. `fairshare.config` wires use cases and shared beans, such as the clock.
+Adapter-specific configuration stays with its adapter. `fairshare.MainApplication` uses default component scanning. Use
+cases use `spring-tx` for explicit `TransactionTemplate` use.
 
 `POST /groups` calls `EstablishGroup` with an `EstablishGroupCommand` to establish a named Group with an explicit
 Settlement currency. It returns `201 Created`, a `Location` header, and a JSON object containing only `groupId`, with no
@@ -77,7 +75,7 @@ files. Application connections do not set journal mode.
 Prefer inexpensive real components and assertions on observable outcomes. Assert call order or transaction state when it
 protects an explicit application guarantee. Keep technical failure scenarios in application and persistence tests; use
 dedicated exception handler tests for mapping, safe details and localization. Do not repeat the lower-level failure
-matrix in MVC or acceptance tests. The bootstrap context test checks production wiring.
+matrix in MVC or acceptance tests. The full application context test checks production wiring.
 
 Group MVC tests exercise only the HTTP contract through MockMvc, without an HTTP server. Prepare Groups through POST and
 verify their representations through GET. Inspect recorded events and durable state in application and persistence
@@ -86,15 +84,15 @@ production Liquibase changelog and removed when the context closes after the spe
 transaction: each request owns its actual transaction and commit.
 
 In behavioral specs, prepare each independent scenario in Given, execute the operation in When, and assert in Then.
-Mirror production feature and role packages in tests. Small application recording doubles live in application
-`testFixtures`; keep scenario-specific setup in the owning spec.
+Mirror production feature and role packages in tests. Keep shared recording doubles and adapter fixtures in
+`application/src/testFixtures`, and scenario-specific setup in the owning spec.
 
 ### Triage mutation failures
 
 After a PIT run, list surviving and uncovered mutations from the existing reports:
 
 ```bash
-python3 .github/scripts/quality_pr_summary.py mutation-triage --module :infrastructure --limit 20
+python3 .github/scripts/quality_pr_summary.py mutation-triage --module :application --limit 20
 ```
 
 Omit `--module` to include all modules. Triage does not rerun Gradle.
@@ -106,7 +104,7 @@ Stop all backend processes using the database. Using the JDK specified in `.sdkm
 ```bash
 database="$(pwd)/.data/fair-share.db"
 mkdir -p "$(dirname "$database")"
-./gradlew :infrastructure:migrateDatabase -PdatabasePath="$database"
+./gradlew :application:migrateDatabase -PdatabasePath="$database"
 sqlite3 "$database" 'PRAGMA journal_mode=WAL;'
 ```
 
@@ -135,7 +133,7 @@ Use the same file as migration and the JDK specified in `.sdkmanrc`. The SQLite 
 Do not pass connection settings, especially journal mode, as URL parameters.
 
 ```bash
-FAIRSHARE_PERSISTENCE_SQLITE_JDBCURL="jdbc:sqlite:$database" ./gradlew :bootstrap:bootRun
+FAIRSHARE_PERSISTENCE_SQLITE_JDBCURL="jdbc:sqlite:$database" ./gradlew :application:bootRun
 ```
 
 In another terminal, establish a Group and follow the returned `Location`:
@@ -152,7 +150,7 @@ Stop Compose before migrating or provisioning WAL for an existing deployment. Pr
 `$(pwd)/.data/fair-share.db` as shown above, then build the matching Spring Boot JAR and start the application:
 
 ```bash
-./gradlew :bootstrap:bootJar
+./gradlew :application:bootJar
 docker compose up --build -d
 ```
 

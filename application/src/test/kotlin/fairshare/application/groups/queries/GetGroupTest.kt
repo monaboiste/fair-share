@@ -1,7 +1,7 @@
 package fairshare.application.groups.queries
 
-import fairshare.application.groups.GroupConfiguration.GetGroupConfig
 import fairshare.application.groups.GroupNotFoundException
+import fairshare.config.GroupConfiguration.GetGroupConfig
 import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupId

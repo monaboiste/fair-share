@@ -5,7 +5,7 @@ USER nonroot
 WORKDIR /data
 WORKDIR /app
 
-COPY --chmod=444 bootstrap/build/libs/fair-share.jar fair-share.jar
+COPY --chmod=444 application/build/libs/fair-share.jar fair-share.jar
 
 EXPOSE 8080
 

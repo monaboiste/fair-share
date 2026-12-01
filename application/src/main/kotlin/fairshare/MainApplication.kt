@@ -1,15 +1,12 @@
-package fairshare.bootstrap
+package fairshare
 
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
 
-@SpringBootApplication(
-    proxyBeanMethods = false,
-    scanBasePackages = ["fairshare"],
-)
-class MainApplication
+@SpringBootApplication(proxyBeanMethods = false)
+public class MainApplication
 
 @Suppress("SpreadOperator")
-fun main(args: Array<String>) {
+public fun main(args: Array<String>) {
     runApplication<MainApplication>(*args)
 }

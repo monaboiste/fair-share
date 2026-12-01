@@ -2,12 +2,12 @@ package fairshare.application.groups.commands
 
 import fairshare.application.events.commands.AppendResult
 import fairshare.application.events.commands.RecordingAppendEvents
-import fairshare.application.groups.GroupConfiguration.EstablishGroupConfig
 import fairshare.application.transactions.RecordingTransactionManager
 import fairshare.application.transactions.RecordingTransactionManager.Operation
 import fairshare.application.transactions.RecordingTransactionManager.Operation.BEGIN
 import fairshare.application.transactions.RecordingTransactionManager.Operation.COMMIT
 import fairshare.application.transactions.RecordingTransactionManager.Operation.ROLLBACK
+import fairshare.config.GroupConfiguration.EstablishGroupConfig
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.DisplayName

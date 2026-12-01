@@ -14,6 +14,7 @@ import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.everyItem
 import org.hamcrest.Matchers.not
+import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.support.ResourceBundleMessageSource
 import org.springframework.context.support.StaticMessageSource
 import org.springframework.format.support.DefaultFormattingConversionService
@@ -154,12 +155,14 @@ private fun ResultActionsDsl.expectSafeInternalError(detail: String, diagnostic:
         content { string(not(containsString(diagnostic))) }
     }
 
+@TestComponent
 @RestController
 private class FailingOperationController(private val failure: RuntimeException) {
     @RequestMapping("/failing-operation")
     fun fail(): Nothing = throw failure
 }
 
+@TestComponent
 @RestController
 private class DayRangeController {
     @InitBinder("dayRange")
@@ -178,6 +181,7 @@ private class DayRangeController {
 
 private data class DayRange(val start: Int, val end: Int, @field:NotBlank val label: String)
 
+@TestComponent
 @RestController
 private class OtherArgumentsController {
     @GetMapping("/items/{itemId}")
