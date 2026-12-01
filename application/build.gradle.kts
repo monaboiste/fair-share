@@ -1,13 +1,11 @@
-import com.google.protobuf.gradle.GenerateProtoTask
-
 plugins {
     id("fairshare.spring.application-conventions")
     id("fairshare.observability.logging-conventions")
     id("fairshare.observability.tracing-conventions")
     id("fairshare.persistence.sqlite-migration-conventions")
     id("fairshare.persistence.protobuf-conventions")
-    id("fairshare.quality.conventions")
     id("fairshare.testing.fixture-conventions")
+    id("fairshare.quality.conventions")
 }
 
 group = "fairshare.application"
@@ -41,9 +39,4 @@ dependencies {
 
 tasks.bootJar {
     archiveFileName.set("fair-share.jar")
-}
-
-// TODO
-tasks.withType<GenerateProtoTask>().configureEach {
-    notCompatibleWithConfigurationCache("Spring Boot 4.1.1 captures the project in its Protobuf gRPC configuration")
 }
