@@ -278,7 +278,7 @@ class EstablishGroupTest :
             val establishGroup = EstablishGroup(
                 appendEvents = appendEvents,
                 projector = projector,
-                transactions = transactions,
+                tx = transactions,
                 clock = clock,
                 newGroupId = {
                     groupIdRequests++
@@ -372,7 +372,7 @@ class EstablishGroupTest :
             val establishGroup = EstablishGroup(
                 appendEvents = appendEvents,
                 projector = projector,
-                transactions = transactions,
+                tx = transactions,
                 clock = clock,
                 newGroupId = {
                     operationsAtGroupId += manager.operations
