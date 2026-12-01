@@ -13,13 +13,13 @@ separate message definition for each version. The first Group payloads are:
 
 | Event type                    | Version | Fields                                                                        |
 | ----------------------------- | ------- | ----------------------------------------------------------------------------- |
-| `group-created`               | `1`     | `optional string display_name = 1`, `optional string settlement_currency = 2` |
+| `group-established`           | `1`     | `optional string display_name = 1`, `optional string settlement_currency = 2` |
 | `settlement-currency-changed` | `1`     | `optional string settlement_currency = 1`                                     |
 
-All listed fields must be present. Preserve the accepted display name unchanged and store the Settlement currency code.
-Reject unsupported type/version pairs, malformed binary data, unknown fields, missing required values, and invalid
-recorded values. Keep standard Protobuf duplicate-field semantics, including last value wins for these scalar fields;
-canonical binary encoding is not required.
+Group establishment uses `GroupEstablishedV1`. All listed fields must be present. Preserve the accepted display name
+unchanged and store the Settlement currency code. Reject unsupported type/version pairs, malformed binary data, unknown
+fields, missing required values, and invalid recorded values. Keep standard Protobuf duplicate-field semantics,
+including last value wins for these scalar fields; canonical binary encoding is not required.
 
 Freeze released message definitions and semantics. Any structural or semantic change, including a wire-compatible
 addition, gets a new message and payload version. Write the current version and retain explicit readers for all released
@@ -28,6 +28,10 @@ Construct domain values and validate historical facts during replay; never apply
 facts. Tightening a command rule must not strand previously valid history. No history rewrites or generic upcasting
 framework. Forward compatibility, mixed-version deployments, and rollback after writing a version the old binary cannot
 read are unsupported.
+
+The pre-release `group-created` identifier is deliberately unsupported. Even though the Protobuf payload fields are
+unchanged, streams containing that identifier cannot be replayed, including for the planned offline view rebuild. This
+rename does not change the SQLite schema or rewrite event history.
 
 ## Persistence and failure boundary
 

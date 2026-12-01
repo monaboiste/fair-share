@@ -4,7 +4,11 @@ Fair Share helps groups track shared expenses and work out who owes whom.
 
 ## Language
 
-**Group**: A named unit of shared expense accounting with its own Participants, Expenses, and Settlement currency.
+**Group**: An independent unit of shared expense accounting with its own identity, display name, Participants, Expenses,
+and Settlement currency.
+
+**Group establishment**: The act of starting a new Group with its own identity, display name, and initial Settlement
+currency. _Avoid_: Group creation
 
 **Participant**: A person included in a Group's expense accounting, regardless of who uses the app to record Expenses.
 

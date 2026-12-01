@@ -19,9 +19,10 @@ commit and a recovery procedure for derived data.
   generic command pipelines, event dispatch, and asynchronous projection are deferred until concrete use cases need
   them.
 - The projector consumes the Group ID, ordered Group domain events, and the revision assigned to the whole appended
-  batch. It interprets recorded facts, not command results or snapshots built by commands. Creation inserts the initial
-  view; an unexpected existing view fails rather than being overwritten. Future incremental projections must treat a
-  missing row or unexpected previous revision as inconsistent rather than silently repairing it.
+  batch. It interprets recorded facts, not command results or snapshots built by commands. A `GroupEstablished` event
+  inserts the initial view; an unexpected existing view fails rather than being overwritten. Future incremental
+  projections must treat a missing row or unexpected previous revision as inconsistent rather than silently repairing
+  it.
 - Commands and `GetGroup` return the shared application-owned `GroupResult`, exposing the Group fields alongside a
   positive `GroupRevision`. After successful transaction completion, commands construct their result from the locally
   derived aggregate state and assigned revision, without a reload. No-ops skip both writes and use the verified loaded

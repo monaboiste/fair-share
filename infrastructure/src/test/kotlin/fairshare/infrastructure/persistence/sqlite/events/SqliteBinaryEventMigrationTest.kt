@@ -3,7 +3,7 @@ package fairshare.infrastructure.persistence.sqlite.events
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.Group
-import fairshare.domain.groups.GroupCreated
+import fairshare.domain.groups.GroupEstablished
 import fairshare.domain.groups.GroupEvent
 import fairshare.domain.groups.GroupId
 import io.kotest.assertions.throwables.shouldThrow
@@ -26,7 +26,7 @@ private const val MASTER = "db/changelog/db.changelog-master.yaml"
 private const val V1 = "db/changelog/changes/2026-11-25-create-event-schema.sql"
 private const val V2 = "db/changelog/changes/2026-11-26-store-binary-event-payloads.sql"
 private const val STREAM_ID = "4614dcfc-eda6-4bcb-936f-0736c622c911"
-private const val CREATION_ID = "82859001-9675-4ca6-ac3f-c83218973392"
+private const val ESTABLISHMENT_ID = "82859001-9675-4ca6-ac3f-c83218973392"
 private const val CHANGE_ID = "558b4f46-87d1-4195-a48c-7cbf53b69109"
 
 class SqliteBinaryEventMigrationTest :
@@ -38,9 +38,10 @@ class SqliteBinaryEventMigrationTest :
             jdbc.update("INSERT INTO event_stream VALUES (?, 1, 1)", STREAM_ID)
 
             shouldThrow<DataAccessException> {
-                jdbc.insertEvent(CREATION_ID, 1, "group-created", "text payload")
+                jdbc.insertEvent(ESTABLISHMENT_ID, 1, "group-established", "text payload")
             }
-            jdbc.insertEvent(CREATION_ID, 1, "group-created", protobufFixture("group-created-v1")) shouldBe 1
+            val payload = protobufFixture("group-established-v1")
+            jdbc.insertEvent(ESTABLISHMENT_ID, 1, "group-established", payload) shouldBe 1
             jdbc.queryForObject("SELECT typeof(payload) FROM event", String::class.java) shouldBe "blob"
         }
 
@@ -53,20 +54,20 @@ class SqliteBinaryEventMigrationTest :
             migrate(source, V2)
 
             jdbc.schemaVersion() shouldBe 2
-            val payload = protobufFixture("group-created-v1")
-            shouldThrow<DataAccessException> { jdbc.insertEvent(CREATION_ID, 1, "group-created", payload) }
+            val payload = protobufFixture("group-established-v1")
+            shouldThrow<DataAccessException> { jdbc.insertEvent(ESTABLISHMENT_ID, 1, "group-established", payload) }
             jdbc.update("INSERT INTO event_stream VALUES (?, 1, 1)", STREAM_ID)
-            jdbc.insertEvent(CREATION_ID, 1, "group-created", payload) shouldBe 1
+            jdbc.insertEvent(ESTABLISHMENT_ID, 1, "group-established", payload) shouldBe 1
         }
 
-        expect("rerunning the v2 migration preserves both released facts across database reopen") {
+        expect("rerunning the v2 migration preserves both Group facts across database reopen") {
             val url = "jdbc:sqlite:${tempdir().resolve("repeat.db")}"
             val source = migrationDataSource(url)
             migrate(source, V1)
             migrate(source, V2)
             val jdbc = JdbcTemplate(source)
             jdbc.update("INSERT INTO event_stream VALUES (?, 2, 2)", STREAM_ID)
-            jdbc.insertEvent(CREATION_ID, 1, "group-created", protobufFixture("group-created-v1"))
+            jdbc.insertEvent(ESTABLISHMENT_ID, 1, "group-established", protobufFixture("group-established-v1"))
             jdbc.insertEvent(
                 CHANGE_ID,
                 2,
@@ -82,7 +83,7 @@ class SqliteBinaryEventMigrationTest :
             stream.revision shouldBe StreamRevision(2)
             val history = stream.events.map { it.payload as GroupEvent }
             val groupId = GroupId(stream.streamId.value)
-            (history.first() as GroupCreated).settlementCurrency.code shouldBe "EUR"
+            (history.first() as GroupEstablished).settlementCurrency.code shouldBe "EUR"
             val current = Group.rehydrate(groupId, stream.revision, history)
             current.id shouldBe GroupId(STREAM_ID)
             current.displayName.value shouldBe "  Café crew ☕  "
@@ -99,7 +100,7 @@ class SqliteBinaryEventMigrationTest :
 
             jdbc.schemaVersion() shouldBe 1
             jdbc.queryForObject("SELECT stream_id FROM event_stream", String::class.java) shouldBe STREAM_ID
-            jdbc.insertEvent(CREATION_ID, 1, "group-created", "legacy payload") shouldBe 1
+            jdbc.insertEvent(ESTABLISHMENT_ID, 1, "group-established", "legacy payload") shouldBe 1
         }
 
         expect("v2 migration independently refuses orphaned legacy events and leaves their bytes and schema intact") {
@@ -109,7 +110,7 @@ class SqliteBinaryEventMigrationTest :
             val orphanConfig = SQLiteConfig().apply { enforceForeignKeys(false) }
             val orphanSource = SQLiteDataSource(orphanConfig).apply { this.url = url }
             val jdbc = JdbcTemplate(orphanSource)
-            jdbc.insertEvent(CREATION_ID, 1, "group-created", "legacy payload")
+            jdbc.insertEvent(ESTABLISHMENT_ID, 1, "group-established", "legacy payload")
 
             shouldThrow<LiquibaseException> { migrate(source, V2) }
 
@@ -124,7 +125,7 @@ class SqliteBinaryEventMigrationTest :
             migrate(source, V2)
             val jdbc = JdbcTemplate(source)
             jdbc.update("INSERT INTO event_stream VALUES (?, 2, 2)", STREAM_ID)
-            jdbc.insertEvent(CREATION_ID, 1, "group-created", protobufFixture("group-created-v1"))
+            jdbc.insertEvent(ESTABLISHMENT_ID, 1, "group-established", protobufFixture("group-established-v1"))
             jdbc.insertEvent(CHANGE_ID, 2, "settlement-currency-changed", "0a0343".hexToByteArray())
 
             val failure = shouldThrow<InvalidEventHistoryException> {

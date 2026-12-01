@@ -3,7 +3,7 @@ package fairshare.infrastructure.persistence.sqlite.events
 import com.google.protobuf.InvalidProtocolBufferException
 import fairshare.domain.events.DomainEvent
 import fairshare.domain.groups.DisplayName
-import fairshare.domain.groups.GroupCreated
+import fairshare.domain.groups.GroupEstablished
 import fairshare.domain.groups.SettlementCurrencyChanged
 import fairshare.domain.money.Currency
 import fairshare.domain.validation.InvalidInputException
@@ -16,12 +16,12 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 
 class GroupEventCodecTest :
     ExpectSpec({
-        val created = GroupCreated(DisplayName("  Café crew ☕  "), Currency.of("EUR"))
+        val established = GroupEstablished(DisplayName("  Café crew ☕  "), Currency.of("EUR"))
         val changed = SettlementCurrencyChanged(Currency.of("CHF"))
 
-        expect("group-created v1 retains the accepted display name and Settlement currency from historical bytes") {
-            GroupEventCodec.decode(EncodedEvent("group-created", 1, protobufFixture("group-created-v1"))) shouldBe
-                created
+        expect("group-established v1 retains the display name and Settlement currency from fixture bytes") {
+            val bytes = protobufFixture("group-established-v1")
+            GroupEventCodec.decode(EncodedEvent("group-established", 1, bytes)) shouldBe established
         }
 
         expect("settlement-currency-changed v1 retains the Settlement currency from historical bytes") {
@@ -29,7 +29,7 @@ class GroupEventCodecTest :
             GroupEventCodec.decode(EncodedEvent("settlement-currency-changed", 1, bytes)) shouldBe changed
         }
 
-        mapOf("group-created" to created, "settlement-currency-changed" to changed).forEach { (type, event) ->
+        mapOf("group-established" to established, "settlement-currency-changed" to changed).forEach { (type, event) ->
             expect("the current $type writer uses its stable identifier and version and round-trips domain data") {
                 val encoded = GroupEventCodec.encode(event)
                 encoded.type shouldBe type
@@ -39,12 +39,12 @@ class GroupEventCodecTest :
         }
 
         expect("a display name containing a supplementary Unicode character round-trips unchanged") {
-            val event = GroupCreated(DisplayName("  🚀 crew  "), Currency.of("EUR"))
+            val event = GroupEstablished(DisplayName("  🚀 crew  "), Currency.of("EUR"))
             GroupEventCodec.decode(GroupEventCodec.encode(event)) shouldBe event
         }
 
         expect("encoding refuses an unpaired UTF-16 surrogate instead of changing the display name") {
-            val event = GroupCreated(DisplayName("crew \uD800"), Currency.of("EUR"))
+            val event = GroupEstablished(DisplayName("crew \uD800"), Currency.of("EUR"))
             shouldThrow<IllegalArgumentException> { GroupEventCodec.encode(event) }
         }
 
@@ -53,10 +53,11 @@ class GroupEventCodecTest :
         }
 
         listOf(
-            Triple("group-created", 0, "group-created-v1"),
-            Triple("group-created", 2, "group-created-v1"),
+            Triple("group-established", 0, "group-established-v1"),
+            Triple("group-established", 2, "group-established-v1"),
             Triple("settlement-currency-changed", 2, "settlement-currency-changed-v1"),
-            Triple("unknown", 1, "group-created-v1"),
+            Triple("unknown", 1, "group-established-v1"),
+            Triple("group-created", 1, "group-established-v1"),
         ).forEach { (type, version, fixture) ->
             expect("dispatch rejects $type v$version even when its bytes describe a supported event") {
                 val failure = shouldThrow<IllegalArgumentException> {
@@ -67,9 +68,9 @@ class GroupEventCodecTest :
         }
 
         val structuralFailures = listOf(
-            Triple("group-created", "0a014112034555521801", "Unknown group-created v1 fields"),
-            Triple("group-created", "1203455552", "Missing group-created v1 display name"),
-            Triple("group-created", "0a0141", "Missing group-created v1 Settlement currency"),
+            Triple("group-established", "0a014112034555521801", "Unknown group-established v1 fields"),
+            Triple("group-established", "1203455552", "Missing group-established v1 display name"),
+            Triple("group-established", "0a0141", "Missing group-established v1 Settlement currency"),
             Triple("settlement-currency-changed", "0a034348461001", "Unknown settlement-currency-changed v1 fields"),
             Triple("settlement-currency-changed", "", "Missing settlement-currency-changed v1 Settlement currency"),
         )
@@ -83,7 +84,7 @@ class GroupEventCodecTest :
 
         listOf("empty" to "0a001203455552", "whitespace-only" to "0a0220201203455552").forEach { (description, hex) ->
             expect("a present $description display name fails recorded-value validation, not presence validation") {
-                val failure = decodeFailure("group-created", hex.hexToByteArray())
+                val failure = decodeFailure("group-established", hex.hexToByteArray())
                 failure.cause.shouldBeInstanceOf<InvalidInputException>().code shouldBe
                     ValidationErrorCode.BLANK_DISPLAY_NAME
             }
@@ -93,10 +94,10 @@ class GroupEventCodecTest :
         invalidCurrencies.forEach { (description, code) ->
             expect("both v1 formats reject a present $description Settlement currency as an invalid value") {
                 val value = byteArrayOf(code.length.toByte()) + code.encodeToByteArray()
-                val creation = decodeFailure("group-created", "0a014112".hexToByteArray() + value)
+                val establishment = decodeFailure("group-established", "0a014112".hexToByteArray() + value)
                 val change = decodeFailure("settlement-currency-changed", byteArrayOf(0x0a) + value)
 
-                for (failure in listOf(creation, change)) {
+                for (failure in listOf(establishment, change)) {
                     failure.cause.shouldBeInstanceOf<InvalidInputException>().code shouldBe
                         ValidationErrorCode.UNSUPPORTED_CURRENCY
                 }
@@ -118,7 +119,7 @@ class GroupEventCodecTest :
             val secret = "private display name"
             val bytes =
                 byteArrayOf(0x0a, secret.length.toByte()) + secret.encodeToByteArray() + "120345".hexToByteArray()
-            val failure = decodeFailure("group-created", bytes)
+            val failure = decodeFailure("group-established", bytes)
 
             failure.message shouldBe "Malformed Protobuf event payload"
             failure.cause.shouldBeInstanceOf<InvalidProtocolBufferException>().unfinishedMessage shouldBe null
@@ -126,7 +127,7 @@ class GroupEventCodecTest :
         }
 
         val malformedPayloads = listOf(
-            Triple("group-created", "0a01ff1203455552", "invalid UTF-8"),
+            Triple("group-established", "0a01ff1203455552", "invalid UTF-8"),
             Triple("settlement-currency-changed", "0a0343", "a truncated field"),
         )
         malformedPayloads.forEach { (type, hex, description) ->
@@ -136,10 +137,10 @@ class GroupEventCodecTest :
             }
         }
 
-        expect("repeated group-created v1 scalar fields use the last value of each field") {
-            val historical = protobufFixture("group-created-v1")
+        expect("repeated group-established v1 scalar fields use the last value of each field") {
+            val historical = protobufFixture("group-established-v1")
             val bytes = "0a001200".hexToByteArray() + historical
-            GroupEventCodec.decode(EncodedEvent("group-created", 1, bytes)) shouldBe created
+            GroupEventCodec.decode(EncodedEvent("group-established", 1, bytes)) shouldBe established
         }
 
         expect("repeated settlement-currency-changed v1 scalars use the last value") {

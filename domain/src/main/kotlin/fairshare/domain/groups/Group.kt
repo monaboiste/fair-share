@@ -34,12 +34,12 @@ public class Group private constructor(id: GroupId, revision: StreamRevision) :
 
     override fun applyEvent(event: GroupEvent) {
         when (event) {
-            is GroupCreated -> applyGroupCreated(event)
+            is GroupEstablished -> applyGroupEstablished(event)
             is SettlementCurrencyChanged -> applySettlementCurrencyChanged(event)
         }
     }
 
-    private fun applyGroupCreated(event: GroupCreated) {
+    private fun applyGroupEstablished(event: GroupEstablished) {
         _displayName = event.displayName
         _settlementCurrency = event.settlementCurrency
     }
@@ -53,14 +53,15 @@ public class Group private constructor(id: GroupId, revision: StreamRevision) :
     }
 
     public companion object {
-        /** Creates a Group and raises its creation fact. */
-        public fun create(id: GroupId, displayName: DisplayName, settlementCurrency: Currency): Group =
+        /** Establishes a Group and raises [GroupEstablished]. */
+        public fun establish(id: GroupId, displayName: DisplayName, settlementCurrency: Currency): Group =
             Group(id, StreamRevision.INITIAL).apply {
-                raiseEvent(GroupCreated(displayName, settlementCurrency))
+                raiseEvent(GroupEstablished(displayName, settlementCurrency))
             }
 
         /**
          * Reconstructs a Group from its complete, ordered history at the supplied committed [revision].
+         * The history must begin with [GroupEstablished] and contain no other establishment event.
          * Replay raises no pending events and validates recorded facts, not current business rules.
          *
          * @throws IllegalArgumentException if the revision is initial or [events] is empty.
@@ -79,12 +80,12 @@ public class Group private constructor(id: GroupId, revision: StreamRevision) :
             events.forEachIndexed { index, event ->
                 try {
                     if (index == 0) {
-                        require(event is GroupCreated) {
-                            "Complete Group history must start with GroupCreated"
+                        require(event is GroupEstablished) {
+                            "Complete Group history must start with GroupEstablished"
                         }
                     } else {
-                        require(event !is GroupCreated) {
-                            "A Group cannot be created twice"
+                        require(event !is GroupEstablished) {
+                            "A Group cannot be established twice"
                         }
                     }
 

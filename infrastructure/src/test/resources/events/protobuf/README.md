@@ -6,9 +6,9 @@ encoded independently of `GroupEventCodec` with `protoc` (`libprotoc 35.1`, comp
 historical inputs and must not be regenerated as part of the build or test runs. Writer output need not match these
 bytes exactly.
 
-## `group-created-v1.pb`
+## `group-established-v1.pb`
 
-Type `group-created`, version `1`. The display name has two spaces at each end.
+Type `group-established`, version `1`. The display name has two spaces at each end.
 
 ```textproto
 display_name: "  Café crew ☕  "
@@ -24,12 +24,12 @@ settlement_currency: "CHF"
 ```
 
 For provenance, the flags were `--proto_path=<scratch> --encode=<message> released.proto`; the two messages were
-`GroupCreatedV1` and `SettlementCurrencyChangedV1` in this standalone manifest:
+`GroupEstablishedV1` and `SettlementCurrencyChangedV1` in this standalone manifest:
 
 ```proto
 syntax = "proto3";
 
-message GroupCreatedV1 {
+message GroupEstablishedV1 {
   optional string display_name = 1;
   optional string settlement_currency = 2;
 }

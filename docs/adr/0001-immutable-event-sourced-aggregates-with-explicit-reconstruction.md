@@ -4,8 +4,9 @@
 
 Use the abstract `AggregateRoot<Id, E : DomainEvent>` base class with an immutable ID and base `StreamRevision`. An
 aggregate's state is mutable but encapsulated. `Group` has a private constructor and exposes no public setters or
-unrestricted copying. `Group.create()` takes typed domain values, not a command or an existing event. Domain operations
-validate current business rules and generate events containing immutable values, not aggregate references.
+unrestricted copying. `Group.establish()` takes typed domain values, not a command or an existing event, and raises
+`GroupEstablished`. Domain operations validate current business rules and generate events containing immutable values,
+not aggregate references.
 
 `raiseEvent()` first applies a new event using the protected `applyEvent()`, then records it in the single private,
 ordered collection of pending events. `applyEvent()` validates a recorded transition before changing state and never
@@ -37,10 +38,10 @@ Setting the same Settlement currency is a no-op, even if changing it would be pr
 ## Explicit reconstruction
 
 `Group.rehydrate()` takes the verified Group ID, the stream's committed revision, and its ordered Group events. It
-requires a noninitial revision, nonempty history, and `GroupCreated` first. It replays through `applyEvent()` without
-generating pending events or metadata and rejects impossible transitions without returning partial state. Replay
-validates historical facts independently of current business rules: it does not invoke business operations, run Pricing,
-or recalculate financial facts.
+requires a noninitial revision and a nonempty history that starts with exactly one `GroupEstablished` event. It replays
+through `applyEvent()` without generating pending events or metadata and rejects impossible transitions without
+returning partial state. Replay validates historical facts independently of current business rules: it does not invoke
+business operations, run Pricing, or recalculate financial facts.
 
 At the boundary, application handles a missing stream as Group not found for existing-Group writes. It verifies the
 stream ID mapping, relies on `EventStream` for structural validation, maps event envelopes in sequence order, and

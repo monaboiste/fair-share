@@ -23,7 +23,7 @@ The backend is organized into five Gradle modules:
 
 Keep domain framework-independent and keep persistence and HTTP details out of the core. Application commands and
 queries have separate packages. The first Group slice deliberately allows `spring-tx` in application for explicit
-`TransactionTemplate` use. `POST /groups` creates a named Group with an explicit Settlement currency. Follow the
+`TransactionTemplate` use. `POST /groups` establishes a named Group with an explicit Settlement currency. Follow the
 returned `Location` to read that Group with `GET`. Both operations are public. The Group ETag identifies a committed
 snapshot, not a credential. GET supports revalidation with `If-None-Match`.
 
@@ -33,13 +33,13 @@ Each MVC slice selects only its controller and mocks only its use case. For new 
 both argument conversion and body validation or precondition failures to verify the operation's specified error
 precedence.
 
-Group creation derives the candidate aggregate state before opening a write transaction. The SQLite event store encodes
-the batch as versioned Protobuf before the conditional append. In the same transaction, the command projects the
-appended Group facts at the assigned revision. It constructs its result from the candidate state only after physical
-commit. Revisions count batches, with zero reserved for an expected missing stream; sequences count individual events
-within a stream. Revision mismatches and confirmed pre-commit failures leave the Group unchanged. A failed commit raises
-`UnknownCommitOutcomeException` and does not imply rollback. After a write returns `500` or loses its response, inspect
-current state before considering resubmission. Neither clients nor the backend should retry automatically.
+When establishing a Group, the application derives its initial state before opening a write transaction. The SQLite
+event store encodes the batch as versioned Protobuf before the conditional append. In the same transaction, the command
+projects the appended Group facts at the assigned revision. It constructs its result from the candidate state only after
+physical commit. Revisions count batches, with zero reserved for an expected missing stream; sequences count individual
+events within a stream. Revision mismatches and confirmed pre-commit failures leave the Group unchanged. A failed commit
+raises `UnknownCommitOutcomeException` and does not imply rollback. After a write returns `500` or loses its response,
+inspect current state before considering resubmission. Neither clients nor the backend should retry automatically.
 
 Event history loads read metadata and ordered events in one snapshot, return `null` only for missing streams, and reject
 invalid history.
@@ -84,9 +84,11 @@ schema version is incompatible. It does not create or migrate the database. The 
 event tables; it does not convert legacy text payloads. To opt into rollback journaling, use
 `PRAGMA journal_mode=DELETE;` instead while all processes using the database are stopped.
 
-Each Git worktree has its own `.data/` directory. Run the migration above for a fresh database. To reuse event history
-from a schema-compatible worktree, use SQLite's `.backup` rather than sharing a live database or copying its `.db` file
-in WAL mode. From the destination worktree root, before starting the backend:
+Each Git worktree has its own `.data/` directory. Run the migration above for a fresh database. The current build cannot
+replay streams written with the pre-release `group-created` event type, even if the SQLite schema is compatible. It does
+not migrate or rewrite those events. To reuse compatible event history from another worktree, use SQLite's `.backup`
+rather than sharing a live database or copying its `.db` file in WAL mode. From the destination worktree root, before
+starting the backend:
 
 ```bash
 mkdir -p .data
@@ -104,7 +106,7 @@ Do not pass connection settings, especially journal mode, as URL parameters.
 FAIRSHARE_PERSISTENCE_SQLITE_JDBCURL="jdbc:sqlite:$database" ./gradlew :bootstrap:bootRun
 ```
 
-In another terminal, create a Group and follow the returned `Location`:
+In another terminal, establish a Group and follow the returned `Location`:
 
 ```bash
 curl -i http://localhost:8080/groups \

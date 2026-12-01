@@ -17,19 +17,19 @@ class GroupTest :
         val eur = Currency.of("EUR")
         val pln = Currency.of("PLN")
         val chf = Currency.of("CHF")
-        val created = GroupCreated(name, eur)
+        val established = GroupEstablished(name, eur)
 
-        given("a newly created Group") {
-            `when`("creation facts are drained") {
-                then("only the creation fact is returned, without changing the initialized Group") {
-                    val group = Group.create(id, name, eur)
+        given("a newly established Group") {
+            `when`("pending events are drained") {
+                then("only the establishment event is returned, without changing the initialized Group") {
+                    val group = Group.establish(id, name, eur)
 
                     group.id shouldBe id
                     group.displayName shouldBe name
                     group.settlementCurrency shouldBe eur
                     group.revision shouldBe StreamRevision.INITIAL
 
-                    group.drainPendingEvents() shouldBe listOf(created)
+                    group.drainPendingEvents() shouldBe listOf(established)
                     group.drainPendingEvents().shouldBeEmpty()
 
                     group.displayName shouldBe name
@@ -40,7 +40,7 @@ class GroupTest :
         }
 
         given("three Group events committed in two batches") {
-            val history = listOf(created, SettlementCurrencyChanged(pln), SettlementCurrencyChanged(chf))
+            val history = listOf(established, SettlementCurrencyChanged(pln), SettlementCurrencyChanged(chf))
             val revision = StreamRevision(2)
 
             `when`("the Group is rehydrated") {
@@ -92,7 +92,7 @@ class GroupTest :
             `when`("no committed revision or no facts are supplied") {
                 then("rehydration rejects either invalid input") {
                     shouldThrow<IllegalArgumentException> {
-                        Group.rehydrate(id, StreamRevision.INITIAL, listOf(created))
+                        Group.rehydrate(id, StreamRevision.INITIAL, listOf(established))
                     }
                     shouldThrow<IllegalArgumentException> {
                         Group.rehydrate(id, revision, emptyList())
@@ -100,20 +100,20 @@ class GroupTest :
                 }
             }
 
-            `when`("the first event changes the currency before creation") {
+            `when`("the first event changes the currency before establishment") {
                 then("rehydration fails at sequence one") {
                     val failure = shouldThrow<GroupReplayException> {
-                        Group.rehydrate(id, revision, listOf(SettlementCurrencyChanged(pln), created))
+                        Group.rehydrate(id, revision, listOf(SettlementCurrencyChanged(pln), established))
                     }
                     failure.sequence shouldBe 1L
                     failure.cause.shouldBeInstanceOf<IllegalArgumentException>()
                 }
             }
 
-            `when`("the Group is created twice") {
+            `when`("the Group is established twice") {
                 then("rehydration reports the Group, stream revision and offending sequence") {
                     val failure = shouldThrow<ReplayException> {
-                        Group.rehydrate(id, revision, listOf(created, created))
+                        Group.rehydrate(id, revision, listOf(established, established))
                     }
                     failure.shouldBeInstanceOf<GroupReplayException>().groupId shouldBe id
                     failure.revision shouldBe revision
@@ -129,7 +129,7 @@ class GroupTest :
                 then("rehydration fails at the redundant change") {
                     val changed = SettlementCurrencyChanged(pln)
                     val failure = shouldThrow<GroupReplayException> {
-                        Group.rehydrate(id, revision, listOf(created, changed, changed))
+                        Group.rehydrate(id, revision, listOf(established, changed, changed))
                     }
                     failure.sequence shouldBe 3L
                     failure.cause.shouldBeInstanceOf<IllegalArgumentException>()
