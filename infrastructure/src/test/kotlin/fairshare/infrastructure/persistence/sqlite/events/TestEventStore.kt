@@ -5,6 +5,7 @@ import fairshare.application.commands.ports.LoadEvents
 import fairshare.domain.events.PendingEvent
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
+import fairshare.infrastructure.persistence.events.EventCodec
 import fairshare.infrastructure.persistence.sqlite.config.SqliteConfiguration
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.transaction.TransactionSystemException

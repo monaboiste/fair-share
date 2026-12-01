@@ -1,6 +1,6 @@
 package fairshare.infrastructure.persistence.sqlite.config
 
-import fairshare.infrastructure.persistence.sqlite.events.GroupEventCodec
+import fairshare.infrastructure.persistence.events.EventCodec
 import fairshare.infrastructure.persistence.sqlite.events.SqliteEventStore
 import fairshare.infrastructure.persistence.sqlite.groups.SqliteGroupViews
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -44,7 +44,8 @@ internal class SqliteConfiguration {
         NamedParameterJdbcTemplate(dataSource)
 
     @Bean
-    fun eventStore(jdbc: NamedParameterJdbcTemplate): SqliteEventStore = SqliteEventStore(jdbc, GroupEventCodec)
+    fun eventStore(jdbc: NamedParameterJdbcTemplate, eventCodec: EventCodec): SqliteEventStore =
+        SqliteEventStore(jdbc, eventCodec)
 
     @Bean
     fun groupViews(jdbc: NamedParameterJdbcTemplate): SqliteGroupViews = SqliteGroupViews(jdbc)

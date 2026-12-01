@@ -20,9 +20,9 @@ import fairshare.domain.groups.GroupId
 import fairshare.domain.groups.SettlementCurrencyChanged
 import fairshare.domain.money.Currency
 import fairshare.domain.validation.InvalidInputException
+import fairshare.infrastructure.persistence.groups.protobuf.groupEventCodec
 import fairshare.infrastructure.persistence.sqlite.UnknownCommitOutcomeException
 import fairshare.infrastructure.persistence.sqlite.config.SqliteConfiguration
-import fairshare.infrastructure.persistence.sqlite.events.GroupEventCodec
 import fairshare.infrastructure.persistence.sqlite.events.InvalidEventHistoryException
 import fairshare.infrastructure.persistence.sqlite.events.SqliteEventStore
 import fairshare.infrastructure.persistence.sqlite.events.TestSqliteDatabase
@@ -347,7 +347,7 @@ private class GroupBackend(dataSource: DataSource) {
     private val config = SqliteConfiguration()
     val jdbc = config.namedParameterJdbcTemplate(dataSource)
     val transactions = config.transactionTemplate(config.transactionManager(dataSource))
-    val events = SqliteEventStore(jdbc, GroupEventCodec)
+    val events = SqliteEventStore(jdbc, groupEventCodec)
     val views = SqliteGroupViews(jdbc)
     val get = GetGroup(views)
 

@@ -33,12 +33,23 @@ The pre-release `group-created` identifier is deliberately unsupported. Even tho
 unchanged, streams containing that identifier cannot be replayed, including for the planned offline view rebuild. This
 rename does not change the SQLite schema or rewrite event history.
 
+## Serialization architecture
+
+`EventCodec` is the generic serialization boundary, independent of the database implementation. The immutable
+`DelegatingEventCodec` registry encodes by concrete domain event class and decodes by stable persisted type identifier.
+Each event type has a dedicated typed codec that owns its payload version evolution; there is no aggregate-specific
+intermediate dispatcher. Explicit Spring configuration registers the strategies, and duplicate class or type
+registrations fail when the registry initializes.
+
+`ProtoEventTypeCodec` enforces shared decode failure handling. It removes any partially decoded message from parser
+exceptions and preserves domain validation codes without exposing rejected values. `EncodedEvent` owns bytes independently
+of Protobuf types: copy mutable inputs on construction and return copies on access. If retaining value semantics, use
+content equality and hashing.
+
 ## Persistence and failure boundary
 
-Keep the existing `EventCodec` operations. `EncodedEvent` owns bytes independently of Protobuf types: copy mutable
-inputs and exposed bytes, and use content equality and hashing if retaining value semantics. Bind and read the payload
-as binary in JDBC, without Base64. Encode the full batch before executing append SQL. The append participates in the
-application's write transaction as specified in
+Bind and read the payload as binary in JDBC, without Base64. Encode the full batch before executing append SQL. The
+append participates in the application's write transaction as specified in
 [ADR 0002](0002-application-use-cases-with-explicit-failure-semantics-and-conditional-event-commits.md). Decode failures
 use `IllegalArgumentException`; SQLite reports `InvalidEventHistoryException` without partial replay, preserving the
 cause and recording stream ID, sequence, event ID, and type/version where available. Keep raw payloads out of

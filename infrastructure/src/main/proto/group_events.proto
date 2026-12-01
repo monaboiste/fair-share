@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package fairshare.persistence.groups;
 
-option java_package = "fairshare.infrastructure.persistence.sqlite.events.protobuf";
+option java_package = "fairshare.infrastructure.persistence.groups.protobuf.generated";
 option java_multiple_files = true;
 option java_outer_classname = "GroupEventPayloads";
 

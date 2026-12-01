@@ -1,7 +1,7 @@
 # Released Group event payloads
 
 These binary fixtures contain only the payload. Type and version are stored separately by SQLite. The fixtures were
-encoded independently of `GroupEventCodec` with `protoc` (`libprotoc 35.1`, compiler artifact
+encoded independently of the Kotlin event codecs with `protoc` (`libprotoc 35.1`, compiler artifact
 `com.google.protobuf:protoc:4.35.1`) using the ADR 0003 field numbers and the textproto below. They are checked in as
 historical inputs and must not be regenerated as part of the build or test runs. Writer output need not match these
 bytes exactly.

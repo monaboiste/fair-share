@@ -9,6 +9,7 @@ import fairshare.domain.groups.SettlementCurrencyChanged
 import fairshare.domain.money.Currency
 import fairshare.domain.validation.InvalidInputException
 import fairshare.domain.validation.ValidationErrorCode
+import fairshare.infrastructure.persistence.groups.protobuf.groupEventCodec
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.engine.spec.tempdir
@@ -23,7 +24,7 @@ class SqliteEventStoreInvalidHistoryTest :
 
         expect("an invalid recorded Group value identifies the failing row and retains only safe validation details") {
             val database = TestSqliteDatabase(tempdir().resolve("events.db"))
-            val store = testEventStore(database.dataSource, GroupEventCodec)
+            val store = testEventStore(database.dataSource, groupEventCodec)
             val established = pending(GroupEstablished(DisplayName("crew"), Currency.of("EUR")))
             val changed = pending(SettlementCurrencyChanged(Currency.of("CHF")))
             store.append(streamId, StreamRevision.INITIAL, listOf(established, changed)) shouldBe

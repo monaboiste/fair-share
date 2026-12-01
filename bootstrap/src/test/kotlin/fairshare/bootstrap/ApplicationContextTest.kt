@@ -2,16 +2,27 @@ package fairshare.bootstrap
 
 import fairshare.application.commands.groups.CreateGroup
 import fairshare.application.commands.groups.CreateGroupCommand
+import fairshare.application.commands.ports.AppendEvents
+import fairshare.application.commands.ports.AppendResult
+import fairshare.application.commands.ports.LoadEvents
 import fairshare.application.queries.groups.GetGroup
+import fairshare.domain.events.EventId
+import fairshare.domain.events.PendingEvent
+import fairshare.domain.events.StreamId
+import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.DisplayName
+import fairshare.domain.groups.GroupEstablished
+import fairshare.domain.groups.SettlementCurrencyChanged
 import fairshare.domain.money.Currency
 import fairshare.infrastructure.persistence.PersistenceTestDatabase
 import io.kotest.core.extensions.ApplyExtension
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.extensions.spring.SpringExtension
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.getBean
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.ApplicationContext
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
@@ -19,6 +30,8 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Instant
+import java.util.UUID
 import javax.sql.DataSource
 
 @SpringBootTest(properties = ["management.defaults.metrics.export.enabled=false"])
@@ -45,12 +58,30 @@ class ApplicationContextTest : ExpectSpec() {
         }
 
         expect("the production Group use cases can create and read a Group through the configured database") {
-            val create = context.getBean(CreateGroup::class.java)
-            val get = context.getBean(GetGroup::class.java)
+            val create = context.getBean<CreateGroup>()
+            val get = context.getBean<GetGroup>()
 
             val created = create(CreateGroupCommand(DisplayName("Weekend trip"), Currency.of("PLN")))
 
             get(created.groupId) shouldBe created
+        }
+
+        expect("the production event store can persist and replay both registered Group event types") {
+            val streamId = StreamId(UUID.randomUUID().toString())
+            val events = listOf(
+                GroupEstablished(DisplayName("Weekend trip"), Currency.of("PLN")),
+                SettlementCurrencyChanged(Currency.of("CHF")),
+            )
+            val batch = events.map { PendingEvent(EventId(UUID.randomUUID()), Instant.EPOCH, it) }
+            val append = context.getBean<AppendEvents>()
+            val load = context.getBean<LoadEvents>()
+
+            val result = context.getBean<TransactionTemplate>().execute {
+                append.append(streamId, StreamRevision.INITIAL, batch)
+            }
+
+            result shouldBe AppendResult.Appended(StreamRevision(1))
+            load.load(streamId).shouldNotBeNull().events.map { it.payload } shouldBe events
         }
 
         afterSpec { database.close() }

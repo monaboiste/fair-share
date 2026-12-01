@@ -1,4 +1,4 @@
-package fairshare.infrastructure.persistence.sqlite.events
+package fairshare.infrastructure.persistence.groups.protobuf
 
 import com.google.protobuf.InvalidProtocolBufferException
 import fairshare.domain.events.DomainEvent
@@ -8,48 +8,57 @@ import fairshare.domain.groups.SettlementCurrencyChanged
 import fairshare.domain.money.Currency
 import fairshare.domain.validation.InvalidInputException
 import fairshare.domain.validation.ValidationErrorCode
+import fairshare.infrastructure.persistence.events.DelegatingEventCodec
+import fairshare.infrastructure.persistence.events.EncodedEvent
+import fairshare.infrastructure.persistence.events.EventCodec
+import fairshare.infrastructure.persistence.events.EventCodecConfiguration
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.types.shouldBeInstanceOf
+import org.springframework.context.annotation.AnnotationConfigApplicationContext
 
-class GroupEventCodecTest :
+class GroupProtobufCodecsTest :
     ExpectSpec({
         val established = GroupEstablished(DisplayName("  Café crew ☕  "), Currency.of("EUR"))
         val changed = SettlementCurrencyChanged(Currency.of("CHF"))
 
-        expect("group-established v1 retains the display name and Settlement currency from fixture bytes") {
-            val bytes = protobufFixture("group-established-v1")
-            GroupEventCodec.decode(EncodedEvent("group-established", 1, bytes)) shouldBe established
-        }
-
-        expect("settlement-currency-changed v1 retains the Settlement currency from historical bytes") {
-            val bytes = protobufFixture("settlement-currency-changed-v1")
-            GroupEventCodec.decode(EncodedEvent("settlement-currency-changed", 1, bytes)) shouldBe changed
+        expect("the configured event codec decodes both historical v1 fixtures") {
+            AnnotationConfigApplicationContext(
+                EventCodecConfiguration::class.java,
+                GroupEventCodecConfiguration::class.java,
+            ).use { context ->
+                val codec = context.getBean(EventCodec::class.java)
+                codec.decode(EncodedEvent("group-established", 1, protobufFixture("group-established-v1"))) shouldBe
+                    established
+                codec.decode(
+                    EncodedEvent("settlement-currency-changed", 1, protobufFixture("settlement-currency-changed-v1")),
+                ) shouldBe changed
+            }
         }
 
         mapOf("group-established" to established, "settlement-currency-changed" to changed).forEach { (type, event) ->
             expect("the current $type writer uses its stable identifier and version and round-trips domain data") {
-                val encoded = GroupEventCodec.encode(event)
+                val encoded = groupEventCodec.encode(event)
                 encoded.type shouldBe type
                 encoded.version shouldBe 1
-                GroupEventCodec.decode(encoded) shouldBe event
+                groupEventCodec.decode(encoded) shouldBe event
             }
         }
 
         expect("a display name containing a supplementary Unicode character round-trips unchanged") {
             val event = GroupEstablished(DisplayName("  🚀 crew  "), Currency.of("EUR"))
-            GroupEventCodec.decode(GroupEventCodec.encode(event)) shouldBe event
+            groupEventCodec.decode(groupEventCodec.encode(event)) shouldBe event
         }
 
         expect("encoding refuses an unpaired UTF-16 surrogate instead of changing the display name") {
             val event = GroupEstablished(DisplayName("crew \uD800"), Currency.of("EUR"))
-            shouldThrow<IllegalArgumentException> { GroupEventCodec.encode(event) }
+            shouldThrow<IllegalArgumentException> { groupEventCodec.encode(event) }
         }
 
         expect("an unrecognized domain event cannot be encoded") {
-            shouldThrow<IllegalArgumentException> { GroupEventCodec.encode(object : DomainEvent {}) }
+            shouldThrow<IllegalArgumentException> { groupEventCodec.encode(object : DomainEvent {}) }
         }
 
         listOf(
@@ -61,17 +70,36 @@ class GroupEventCodecTest :
         ).forEach { (type, version, fixture) ->
             expect("dispatch rejects $type v$version even when its bytes describe a supported event") {
                 val failure = shouldThrow<IllegalArgumentException> {
-                    GroupEventCodec.decode(EncodedEvent(type, version, protobufFixture(fixture)))
+                    groupEventCodec.decode(EncodedEvent(type, version, protobufFixture(fixture)))
                 }
-                failure.message shouldBe "Unsupported event format $type v$version"
+                val expected = when (type) {
+                    "group-established", "settlement-currency-changed" -> "Unsupported event format $type v$version"
+                    else -> "Unsupported event type $type"
+                }
+                failure.message shouldBe expected
             }
         }
 
+        expect("a typed strategy rejects a different persisted type even when its payload is valid") {
+            val bytes = protobufFixture("group-established-v1")
+            shouldThrow<IllegalArgumentException> {
+                ProtoGroupEstablishedCodec.decode(EncodedEvent("settlement-currency-changed", 1, bytes))
+            }.message shouldBe "Unsupported event type settlement-currency-changed"
+        }
+
         val structuralFailures = listOf(
-            Triple("group-established", "0a014112034555521801", "Unknown group-established v1 fields"),
+            Triple(
+                "group-established",
+                "0a014112034555521801",
+                "Unknown fields in fairshare.persistence.groups.GroupEstablishedV1",
+            ),
             Triple("group-established", "1203455552", "Missing group-established v1 display name"),
             Triple("group-established", "0a0141", "Missing group-established v1 Settlement currency"),
-            Triple("settlement-currency-changed", "0a034348461001", "Unknown settlement-currency-changed v1 fields"),
+            Triple(
+                "settlement-currency-changed",
+                "0a034348461001",
+                "Unknown fields in fairshare.persistence.groups.SettlementCurrencyChangedV1",
+            ),
             Triple("settlement-currency-changed", "", "Missing settlement-currency-changed v1 Settlement currency"),
         )
         structuralFailures.forEach { (type, hex, reason) ->
@@ -140,12 +168,12 @@ class GroupEventCodecTest :
         expect("repeated group-established v1 scalar fields use the last value of each field") {
             val historical = protobufFixture("group-established-v1")
             val bytes = "0a001200".hexToByteArray() + historical
-            GroupEventCodec.decode(EncodedEvent("group-established", 1, bytes)) shouldBe established
+            groupEventCodec.decode(EncodedEvent("group-established", 1, bytes)) shouldBe established
         }
 
         expect("repeated settlement-currency-changed v1 scalars use the last value") {
             val bytes = "0a00".hexToByteArray() + protobufFixture("settlement-currency-changed-v1")
-            GroupEventCodec.decode(EncodedEvent("settlement-currency-changed", 1, bytes)) shouldBe changed
+            groupEventCodec.decode(EncodedEvent("settlement-currency-changed", 1, bytes)) shouldBe changed
         }
 
         expect("a valid first value cannot mask an invalid final value in a repeated scalar field") {
@@ -157,10 +185,13 @@ class GroupEventCodecTest :
     })
 
 private fun decodeFailure(type: String, bytes: ByteArray): IllegalArgumentException = shouldThrow {
-    GroupEventCodec.decode(EncodedEvent(type, 1, bytes))
+    groupEventCodec.decode(EncodedEvent(type, 1, bytes))
 }
 
+internal val groupEventCodec: EventCodec =
+    DelegatingEventCodec(listOf(ProtoGroupEstablishedCodec, ProtoSettlementCurrencyChangedCodec))
+
 internal fun protobufFixture(name: String): ByteArray =
-    checkNotNull(GroupEventCodecTest::class.java.getResourceAsStream("/events/protobuf/$name.pb")).use {
+    checkNotNull(GroupProtobufCodecsTest::class.java.getResourceAsStream("/events/protobuf/$name.pb")).use {
         it.readBytes()
     }
