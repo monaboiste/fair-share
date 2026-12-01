@@ -32,7 +32,7 @@ class MoneyTest : ExpectSpec() {
                 ),
             ) { (code, entered, canonical) ->
                 val currency = Currency(code)
-                val money = Money.of(currency, BigDecimal(entered))
+                val money = Money(currency, BigDecimal(entered))
                 val expected = BigDecimal(canonical)
 
                 money.currency shouldBe currency
@@ -52,7 +52,7 @@ class MoneyTest : ExpectSpec() {
                     "BHD rejects a redundant fourth decimal place" to ("BHD" to "1.2340"),
                 ),
             ) { (code, entered) ->
-                val failure = shouldThrow<InvalidInputException> { Money.of(Currency(code), BigDecimal(entered)) }
+                val failure = shouldThrow<InvalidInputException> { Money(Currency(code), BigDecimal(entered)) }
                 failure.code shouldBe ValidationErrorCode.EXCESS_PRECISION
                 failure.code.id shouldBe "error.validation.excess-precision"
             }
@@ -60,7 +60,7 @@ class MoneyTest : ExpectSpec() {
 
         expect("an arithmetic failure raising the scale is not an excess precision failure") {
             val amount = BigDecimal(BigInteger.ONE, Int.MIN_VALUE)
-            shouldThrowExactly<ArithmeticException> { Money.of(Currency("PLN"), amount) }
+            shouldThrowExactly<ArithmeticException> { Money(Currency("PLN"), amount) }
         }
 
         expect("money equality uses currency and canonical amount, not entered scale") {
@@ -244,7 +244,7 @@ private fun assertDivisionInvariants(currency: Currency, scale: Int, minorUnits:
     withClue("${currency.code}: $minorUnits minor units divided by $divisor") {
         val amount = BigDecimal.valueOf(minorUnits.toLong(), scale)
         val count = divisor.toBigDecimal()
-        val (quotient, remainder) = Money.of(currency, amount).divideAndRemainder(divisor)
+        val (quotient, remainder) = Money(currency, amount).divideAndRemainder(divisor)
 
         quotient.amount.multiply(count).add(remainder.amount) shouldBe amount
         remainder.amount.signum() shouldBeGreaterThanOrEqualTo 0
@@ -256,4 +256,4 @@ private fun assertDivisionInvariants(currency: Currency, scale: Int, minorUnits:
     }
 }
 
-private fun money(amount: String, code: String = "PLN"): Money = Money.of(Currency(code), BigDecimal(amount))
+private fun money(amount: String, code: String = "PLN"): Money = Money(Currency(code), BigDecimal(amount))
