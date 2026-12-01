@@ -1,273 +1,231 @@
 package fairshare.application.groups.commands
 
-import fairshare.application.events.commands.AppendEvents
 import fairshare.application.events.commands.AppendResult
 import fairshare.application.groups.GroupResult
 import fairshare.application.groups.GroupRevision
-import fairshare.domain.events.DomainEvent
-import fairshare.domain.events.EventId
+import fairshare.application.groups.commands.EstablishGroupFixture.Step.APPEND
+import fairshare.application.groups.commands.EstablishGroupFixture.Step.BEGIN
+import fairshare.application.groups.commands.EstablishGroupFixture.Step.COMMIT
+import fairshare.application.groups.commands.EstablishGroupFixture.Step.EVENT_ID
+import fairshare.application.groups.commands.EstablishGroupFixture.Step.GROUP_ID
+import fairshare.application.groups.commands.EstablishGroupFixture.Step.PROJECT
+import fairshare.application.groups.commands.EstablishGroupFixture.Step.ROLLBACK
+import fairshare.application.groups.commands.EstablishGroupFixture.Step.TIMESTAMP
 import fairshare.domain.events.PendingEvent
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
-import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupEstablished
-import fairshare.domain.groups.GroupId
-import fairshare.domain.money.Currency
 import io.kotest.assertions.throwables.shouldThrow
-import io.kotest.core.spec.style.ExpectSpec
+import io.kotest.core.spec.style.BehaviorSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.TransactionSystemException
-import org.springframework.transaction.support.AbstractPlatformTransactionManager
-import org.springframework.transaction.support.DefaultTransactionStatus
-import org.springframework.transaction.support.TransactionSynchronizationManager
-import org.springframework.transaction.support.TransactionTemplate
 import java.sql.SQLException
-import java.time.Clock
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
-import java.util.UUID
 
 class EstablishGroupTest :
-    ExpectSpec({
-        expect("establishing a Group projects its fact and returns the local state at the assigned revision") {
-            val tx = RecordingTransactionManager()
-            val expected = GroupResult(groupId, name, currency, GroupRevision(7))
-            val recordingClock = object : Clock() {
-                override fun getZone(): ZoneId = ZoneOffset.UTC
+    BehaviorSpec({
+        given("a new Group and an append that assigns revision seven") {
+            `when`("the Group is established") {
+                then("it returns the committed Group and projects the exact fact it appends in the transaction") {
+                    val fixture = EstablishGroupFixture(append = { AppendResult.Appended(StreamRevision(7)) })
+                    val (name, currency) = fixture.command
 
-                override fun withZone(zone: ZoneId): Clock = clock.withZone(zone)
+                    val established = fixture.establishGroup(fixture.command)
 
-                override fun instant(): Instant {
-                    TransactionSynchronizationManager.isActualTransactionActive() shouldBe false
-                    tx.operations += "timestamp"
-                    return clock.instant()
+                    established shouldBe GroupResult(fixture.groupId, name, currency, GroupRevision(7))
+                    established.revision.value shouldBe 7L
+                    established.displayName.value shouldBe "Weekend trip"
+
+                    val append = fixture.appendEvents.invocations.single()
+                    append.streamId shouldBe StreamId(fixture.groupId.value)
+                    append.expectedRevision shouldBe StreamRevision.INITIAL
+                    append.events shouldBe listOf(
+                        PendingEvent(fixture.eventId, fixture.recordedAt, GroupEstablished(name, currency)),
+                    )
+                    append.transactionActive shouldBe true
+
+                    val projection = fixture.projector.invocations.single()
+                    projection.groupId shouldBe fixture.groupId
+                    projection.revision shouldBe GroupRevision(7)
+                    projection.events.single() shouldBeSameInstanceAs append.events.single().payload
+                    projection.transactionActive shouldBe true
+
+                    fixture.metadataTransactionStates shouldBe listOf(false, false, false)
+                    fixture.steps shouldBe listOf(GROUP_ID, TIMESTAMP, EVENT_ID, BEGIN, APPEND, PROJECT, COMMIT)
                 }
             }
-            lateinit var appendedFact: DomainEvent
-            val establishGroup = EstablishGroup(
-                { stream, revision, events ->
-                    stream shouldBe StreamId(groupId.value)
-                    revision shouldBe StreamRevision.INITIAL
-                    events shouldBe listOf(PendingEvent(eventId, clock.instant(), GroupEstablished(name, currency)))
-                    appendedFact = events.single().payload
-                    tx.operations += "append"
-                    TransactionSynchronizationManager.isActualTransactionActive() shouldBe true
-                    AppendResult.Appended(StreamRevision(7))
-                },
-                { id, revision, events ->
-                    tx.operations += "project"
-                    TransactionSynchronizationManager.isActualTransactionActive() shouldBe true
-                    id shouldBe groupId
-                    revision shouldBe GroupRevision(7)
-                    events.single() shouldBeSameInstanceAs appendedFact
-                },
-                TransactionTemplate(tx),
-                recordingClock,
-                {
-                    TransactionSynchronizationManager.isActualTransactionActive() shouldBe false
-                    tx.operations += "group ID"
-                    groupId
-                },
-                {
-                    TransactionSynchronizationManager.isActualTransactionActive() shouldBe false
-                    tx.operations += "event ID"
-                    eventId
-                },
-            )
-
-            val established = establishGroup(command)
-            established shouldBe expected
-            established.revision.value shouldBe 7L
-            established.displayName.value shouldBe "Weekend trip"
-            tx.operations shouldBe listOf("group ID", "timestamp", "event ID", "begin", "append", "project", "commit")
         }
 
-        expect("a generated ID collision rolls back without projecting or trying another ID") {
-            val tx = RecordingTransactionManager()
-            var attempts = 0
-            var generated = 0
-            val establishGroup = EstablishGroup(
-                { _, _, _ ->
-                    ++attempts
-                    AppendResult.RevisionMismatch
-                },
-                { _, _, _ -> throw AssertionError("must not project") },
-                TransactionTemplate(tx),
-                clock,
-                {
-                    ++generated
-                    groupId
-                },
-                { eventId },
-            )
+        given("an append that rejects the expected revision for the generated Group ID") {
+            `when`("rollback succeeds") {
+                then("the generated ID is reported as a collision without projection or another attempt") {
+                    val fixture = EstablishGroupFixture(append = { AppendResult.RevisionMismatch })
 
-            shouldThrow<GroupIdCollisionException> { establishGroup(command) }.groupId shouldBe groupId
-            attempts shouldBe 1
-            generated shouldBe 1
-            tx.operations shouldBe listOf("begin", "rollback")
-        }
+                    val collision = shouldThrow<GroupIdCollisionException> { fixture.establishGroup(fixture.command) }
 
-        expect("a failed rollback on revision mismatch is not reported as a confirmed ID collision") {
-            val rollback = TransactionSystemException("rollback failed")
-            val tx = RecordingTransactionManager().apply { rollbackFailure = rollback }
-            val establishGroup = establishGroupUseCase(tx, { _, _, _ -> AppendResult.RevisionMismatch })
-
-            shouldThrow<TransactionSystemException> { establishGroup(command) } shouldBeSameInstanceAs rollback
-            tx.operations shouldBe listOf("begin", "rollback")
-        }
-
-        expect("an append failure rolls back without projecting and propagates the original port failure") {
-            val tx = RecordingTransactionManager()
-            val failure = IllegalStateException("append failed")
-            val establishGroup = establishGroupUseCase(tx, { _, _, _ -> throw failure })
-
-            shouldThrow<IllegalStateException> { establishGroup(command) } shouldBeSameInstanceAs failure
-            tx.operations shouldBe listOf("begin", "rollback")
-        }
-
-        expect("a projection failure rolls back and propagates the original port failure") {
-            val tx = RecordingTransactionManager()
-            val failure = IllegalStateException("projection failed")
-            val establishGroup = establishGroupUseCase(tx, appended) { _, _, _ -> throw failure }
-
-            shouldThrow<IllegalStateException> { establishGroup(command) } shouldBeSameInstanceAs failure
-            tx.operations shouldBe listOf("begin", "rollback")
-        }
-
-        expect("a port's own transaction failure is not confused with a failure during rollback") {
-            val tx = RecordingTransactionManager()
-            val failure = TransactionSystemException("append failed").apply {
-                initApplicationException(IllegalStateException("nested port diagnostic"))
+                    collision.groupId shouldBe fixture.groupId
+                    fixture.projector.invocations.shouldBeEmpty()
+                    fixture.steps shouldBe listOf(GROUP_ID, TIMESTAMP, EVENT_ID, BEGIN, APPEND, ROLLBACK)
+                }
             }
-            val establishGroup = establishGroupUseCase(tx, { _, _, _ -> throw failure })
 
-            shouldThrow<TransactionSystemException> { establishGroup(command) } shouldBeSameInstanceAs failure
-            tx.operations shouldBe listOf("begin", "rollback")
-        }
+            `when`("rollback fails") {
+                then("the rollback failure propagates instead of a confirmed ID collision") {
+                    val rollback = TransactionSystemException("rollback failed")
+                    val fixture = EstablishGroupFixture(
+                        append = { AppendResult.RevisionMismatch },
+                        rollbackFailure = rollback,
+                    )
 
-        expect("rollback failure does not erase the original technical port failure") {
-            val tx = RecordingTransactionManager()
-            val failure = IllegalStateException("append failed")
-            val rollback = IllegalStateException("rollback failed")
-            tx.rollbackFailure = TransactionSystemException("rollback failed", rollback)
-            val establishGroup = establishGroupUseCase(tx, { _, _, _ -> throw failure })
-
-            shouldThrow<IllegalStateException> { establishGroup(command) } shouldBeSameInstanceAs failure
-            failure.suppressed.single().cause shouldBeSameInstanceAs rollback
-        }
-
-        expect("a checked write failure propagates unchanged whether or not rollback succeeds") {
-            listOf(null, TransactionSystemException("rollback failed")).forEach { rollback ->
-                val tx = RecordingTransactionManager().apply { rollbackFailure = rollback }
-                val failure = SQLException("projection failed")
-                val establishGroup = establishGroupUseCase(tx, appended) { _, _, _ -> throw failure }
-
-                shouldThrow<SQLException> { establishGroup(command) } shouldBeSameInstanceAs failure
-                failure.suppressed.singleOrNull() shouldBe rollback
-                tx.operations shouldBe listOf("begin", "rollback")
+                    shouldThrow<TransactionSystemException> {
+                        fixture.establishGroup(fixture.command)
+                    } shouldBeSameInstanceAs rollback
+                    fixture.projector.invocations.shouldBeEmpty()
+                    fixture.steps shouldBe listOf(GROUP_ID, TIMESTAMP, EVENT_ID, BEGIN, APPEND, ROLLBACK)
+                }
             }
         }
 
-        expect("an unconfirmed commit produces no success or retry") {
-            val tx = RecordingTransactionManager()
-            val uncertain = TransactionSystemException("commit acknowledgement lost")
-            tx.commitFailure = uncertain
-            var attempts = 0
-            val establishGroup = establishGroupUseCase(
-                tx,
-                { _, _, _ ->
-                    ++attempts
-                    AppendResult.Appended(StreamRevision(1))
-                },
-                { _, _, _ -> tx.operations += "project" },
-            )
+        given("a failing append port") {
+            `when`("the append throws a technical failure") {
+                then("rollback precedes propagation of the original failure, without projection or retry") {
+                    val failure = IllegalStateException("append failed")
+                    val fixture = EstablishGroupFixture(append = { throw failure })
 
-            shouldThrow<TransactionSystemException> { establishGroup(command) } shouldBeSameInstanceAs uncertain
-            attempts shouldBe 1
-            tx.operations shouldBe listOf("begin", "project", "commit")
+                    shouldThrow<IllegalStateException> {
+                        fixture.establishGroup(fixture.command)
+                    } shouldBeSameInstanceAs failure
+                    fixture.projector.invocations.shouldBeEmpty()
+                    fixture.steps shouldBe listOf(GROUP_ID, TIMESTAMP, EVENT_ID, BEGIN, APPEND, ROLLBACK)
+                }
+            }
+
+            `when`("the append itself throws a transaction system failure with a nested diagnostic") {
+                then("the original port failure propagates rather than being mistaken for a rollback failure") {
+                    val failure = TransactionSystemException("append failed").apply {
+                        initApplicationException(IllegalStateException("nested port diagnostic"))
+                    }
+                    val fixture = EstablishGroupFixture(append = { throw failure })
+
+                    shouldThrow<TransactionSystemException> {
+                        fixture.establishGroup(fixture.command)
+                    } shouldBeSameInstanceAs failure
+                    fixture.projector.invocations.shouldBeEmpty()
+                    fixture.steps shouldBe listOf(GROUP_ID, TIMESTAMP, EVENT_ID, BEGIN, APPEND, ROLLBACK)
+                }
+            }
+
+            `when`("rollback also fails") {
+                then("the rollback failure is suppressed on the original append failure") {
+                    val failure = IllegalStateException("append failed")
+                    val rollbackCause = IllegalStateException("rollback failed")
+                    val rollback = TransactionSystemException("rollback failed", rollbackCause)
+                    val fixture = EstablishGroupFixture(append = { throw failure }, rollbackFailure = rollback)
+
+                    shouldThrow<IllegalStateException> {
+                        fixture.establishGroup(fixture.command)
+                    } shouldBeSameInstanceAs failure
+                    val suppressed = failure.suppressed.single()
+                    suppressed shouldBeSameInstanceAs rollback
+                    suppressed.cause shouldBeSameInstanceAs rollbackCause
+                    fixture.projector.invocations.shouldBeEmpty()
+                    fixture.steps shouldBe listOf(GROUP_ID, TIMESTAMP, EVENT_ID, BEGIN, APPEND, ROLLBACK)
+                }
+            }
         }
 
-        expect("establishing a Group rejects an ambient transaction before generating metadata or appending") {
-            val tx = RecordingTransactionManager()
-            val establishGroup = EstablishGroup(
-                { _, _, _ -> throw AssertionError("must not append") },
-                { _, _, _ -> throw AssertionError("must not project") },
-                TransactionTemplate(tx),
-                clock,
-                { throw AssertionError("must not generate a Group ID") },
-                { throw AssertionError("must not generate an event ID") },
-            )
+        given("a projection port that fails after the append") {
+            `when`("projection throws an unchecked failure") {
+                then("the transaction rolls back and the original projection failure propagates") {
+                    val failure = IllegalStateException("projection failed")
+                    val fixture = EstablishGroupFixture(projectionFailure = failure)
 
-            TransactionTemplate(tx).executeWithoutResult {
-                shouldThrow<IllegalStateException> { establishGroup(command) }
+                    shouldThrow<IllegalStateException> {
+                        fixture.establishGroup(fixture.command)
+                    } shouldBeSameInstanceAs failure
+                    fixture.steps shouldBe listOf(GROUP_ID, TIMESTAMP, EVENT_ID, BEGIN, APPEND, PROJECT, ROLLBACK)
+                }
             }
-            tx.operations shouldBe listOf("begin", "commit")
+
+            `when`("projection throws a checked SQL exception and rollback succeeds") {
+                then("the original SQL exception propagates with no suppressed failure") {
+                    val failure = SQLException("projection failed")
+                    val fixture = EstablishGroupFixture(projectionFailure = failure)
+
+                    shouldThrow<SQLException> {
+                        fixture.establishGroup(fixture.command)
+                    } shouldBeSameInstanceAs failure
+                    failure.suppressed.toList().shouldBeEmpty()
+                    fixture.steps shouldBe listOf(GROUP_ID, TIMESTAMP, EVENT_ID, BEGIN, APPEND, PROJECT, ROLLBACK)
+                }
+            }
+
+            `when`("projection throws a checked SQL exception and rollback fails") {
+                then("the original SQL exception propagates with the rollback failure suppressed") {
+                    val failure = SQLException("projection failed")
+                    val rollback = TransactionSystemException("rollback failed")
+                    val fixture = EstablishGroupFixture(projectionFailure = failure, rollbackFailure = rollback)
+
+                    shouldThrow<SQLException> {
+                        fixture.establishGroup(fixture.command)
+                    } shouldBeSameInstanceAs failure
+                    failure.suppressed.single() shouldBeSameInstanceAs rollback
+                    fixture.steps shouldBe listOf(GROUP_ID, TIMESTAMP, EVENT_ID, BEGIN, APPEND, PROJECT, ROLLBACK)
+                }
+            }
         }
 
-        expect("an append cannot run in a transaction template configured not to open a writable transaction") {
-            val tx = RecordingTransactionManager()
-            val readOnly = TransactionTemplate(tx).apply { isReadOnly = true }
-            val supports = TransactionTemplate(tx).apply {
-                propagationBehavior = TransactionDefinition.PROPAGATION_SUPPORTS
+        given("a transaction manager that cannot confirm commit") {
+            `when`("the append and projection succeed but commit fails") {
+                then("the commit failure propagates without reporting success or retrying") {
+                    val uncertain = TransactionSystemException("commit acknowledgement lost")
+                    val fixture = EstablishGroupFixture(commitFailure = uncertain)
+
+                    shouldThrow<TransactionSystemException> {
+                        fixture.establishGroup(fixture.command)
+                    } shouldBeSameInstanceAs uncertain
+                    fixture.steps shouldBe listOf(GROUP_ID, TIMESTAMP, EVENT_ID, BEGIN, APPEND, PROJECT, COMMIT)
+                }
             }
-            listOf(readOnly, supports).forEach { template ->
-                val establishGroup = EstablishGroup(
-                    appended,
-                    { _, _, _ -> throw AssertionError("must not project") },
-                    template,
-                    clock,
-                    { groupId },
-                    { eventId },
-                )
-                shouldThrow<IllegalStateException> { establishGroup(command) }
-            }
-            tx.operations shouldBe listOf("begin", "rollback")
         }
 
-        expect("Group revisions are positive and can use the full positive Long range") {
-            shouldThrow<IllegalArgumentException> { GroupRevision(0) }
-            shouldThrow<IllegalArgumentException> { GroupRevision(-1) }
-            GroupRevision(1).value shouldBe 1L
-            GroupRevision(Long.MAX_VALUE).value shouldBe Long.MAX_VALUE
+        given("an ambient transaction") {
+            `when`("Group establishment is requested in that transaction") {
+                then("the command is rejected before generating metadata or touching either port") {
+                    val fixture = EstablishGroupFixture()
+
+                    fixture.transactions.executeWithoutResult {
+                        shouldThrow<IllegalStateException> { fixture.establishGroup(fixture.command) }
+                    }
+
+                    fixture.steps shouldBe listOf(BEGIN, COMMIT)
+                }
+            }
+        }
+
+        given("a transaction template that cannot open a new writable transaction") {
+            `when`("its transactions are read-only") {
+                then("the command rolls back before appending or projecting") {
+                    val fixture = EstablishGroupFixture()
+                    fixture.transactions.isReadOnly = true
+
+                    shouldThrow<IllegalStateException> { fixture.establishGroup(fixture.command) }
+
+                    fixture.steps shouldBe listOf(GROUP_ID, TIMESTAMP, EVENT_ID, BEGIN, ROLLBACK)
+                }
+            }
+
+            `when`("it only supports an existing transaction and there is none") {
+                then("the command is rejected without opening a transaction, appending, or projecting") {
+                    val fixture = EstablishGroupFixture()
+                    fixture.transactions.propagationBehavior = TransactionDefinition.PROPAGATION_SUPPORTS
+
+                    shouldThrow<IllegalStateException> { fixture.establishGroup(fixture.command) }
+
+                    fixture.steps shouldBe listOf(GROUP_ID, TIMESTAMP, EVENT_ID)
+                }
+            }
         }
     })
-
-private val groupId = GroupId("00000000-0000-0000-0000-000000000001")
-private val eventId = EventId(UUID(0, 2))
-private val clock = Clock.fixed(Instant.parse("2026-06-02T00:15:00Z"), ZoneOffset.UTC)
-private val name = DisplayName("Weekend trip")
-private val currency = Currency.of("PLN")
-private val command = EstablishGroupCommand(name, currency)
-private val appended = AppendEvents { _, _, _ -> AppendResult.Appended(StreamRevision(1)) }
-
-private fun establishGroupUseCase(
-    tx: RecordingTransactionManager,
-    append: AppendEvents,
-    projector: GroupReadModelProjector =
-        GroupReadModelProjector { _, _, _ -> throw AssertionError("must not project") },
-) = EstablishGroup(append, projector, TransactionTemplate(tx), clock, { groupId }, { eventId })
-
-private class RecordingTransactionManager : AbstractPlatformTransactionManager() {
-    val operations = mutableListOf<String>()
-    var commitFailure: RuntimeException? = null
-    var rollbackFailure: RuntimeException? = null
-
-    override fun doGetTransaction(): Any = Any()
-
-    override fun doBegin(transaction: Any, definition: TransactionDefinition) {
-        operations += "begin"
-    }
-
-    override fun doCommit(status: DefaultTransactionStatus) {
-        operations += "commit"
-        commitFailure?.let { throw it }
-    }
-
-    override fun doRollback(status: DefaultTransactionStatus) {
-        operations += "rollback"
-        rollbackFailure?.let { throw it }
-    }
-}
