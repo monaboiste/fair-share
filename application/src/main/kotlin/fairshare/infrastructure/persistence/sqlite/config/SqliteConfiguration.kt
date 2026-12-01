@@ -15,7 +15,7 @@ import org.sqlite.SQLiteDataSource
 import org.sqlite.SQLiteOpenMode
 import javax.sql.DataSource
 
-private const val EXPECTED_SCHEMA_VERSION = 3
+private const val EXPECTED_SCHEMA_VERSION = 4
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(SqliteProperties::class)

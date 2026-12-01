@@ -3,9 +3,7 @@ package fairshare.application.groups.queries
 import fairshare.application.groups.GroupNotFoundException
 import fairshare.config.GroupConfiguration.GetGroupConfig
 import fairshare.domain.events.StreamRevision
-import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupId
-import fairshare.domain.money.Currency
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.shouldBe
@@ -15,9 +13,9 @@ class GetGroupTest :
     BehaviorSpec({
         given("a committed Group view") {
             val groupId = groupId()
-            val name = DisplayName("Weekend trip")
+            val data = """{ "displayName": "Weekend trip" }"""
             val revision = StreamRevision(17)
-            val snapshot = GroupView(groupId, name, Currency("PLN"), revision)
+            val snapshot = GroupView(groupId, revision, data)
             val reads = mutableListOf<GroupId>()
             val loadGroupView = LoadGroupView { id ->
                 reads += id
@@ -30,7 +28,7 @@ class GetGroupTest :
 
                 then("the addressed view is loaded once and returned unchanged") {
                     result shouldBeSameInstanceAs snapshot
-                    result.displayName shouldBe name
+                    result.data shouldBe data
                     result.revision shouldBe revision
                     reads shouldBe listOf(groupId)
                 }

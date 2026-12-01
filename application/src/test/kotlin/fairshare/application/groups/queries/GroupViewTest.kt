@@ -1,9 +1,7 @@
 package fairshare.application.groups.queries
 
 import fairshare.domain.events.StreamRevision
-import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupId
-import fairshare.domain.money.Currency
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
 
@@ -13,9 +11,8 @@ class GroupViewTest :
             shouldThrow<IllegalArgumentException> {
                 GroupView(
                     GroupId("00000000-0000-0000-0000-000000000001"),
-                    DisplayName("Weekend trip"),
-                    Currency("PLN"),
                     StreamRevision.INITIAL,
+                    "{}",
                 )
             }
         }

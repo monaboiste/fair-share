@@ -18,7 +18,6 @@ import fairshare.domain.groups.GroupEvent
 import fairshare.domain.groups.GroupId
 import fairshare.domain.groups.SettlementCurrencyChanged
 import fairshare.domain.money.Currency
-import fairshare.domain.validation.InvalidInputException
 import fairshare.infrastructure.persistence.groups.protobuf.groupEventCodec
 import fairshare.infrastructure.persistence.sqlite.UnknownCommitOutcomeException
 import fairshare.infrastructure.persistence.sqlite.config.SqliteConfiguration
@@ -81,7 +80,7 @@ class SqliteGroupJourneyTest :
             val initialView = expectedView(groupId)
             reader.get(groupId) shouldBe initialView
             val before = readerSource.queries.get()
-            val next = initialView.copy(settlementCurrency = eur, revision = StreamRevision(2))
+            val next = expectedView(groupId, currency = eur, revision = StreamRevision(2))
 
             Executors.newSingleThreadExecutor().use { executor ->
                 val read = try {
@@ -96,7 +95,8 @@ class SqliteGroupJourneyTest :
                         readerSource.snapshotStarted.awaitOrFail()
                         writer.jdbc.update(
                             """
-                            UPDATE group_view SET settlement_currency = :currency, revision = :revision
+                            UPDATE group_view
+                            SET data = json_set(data, '$.settlementCurrency', :currency), revision = :revision
                             WHERE group_id = :groupId
                             """.trimIndent(),
                             mapOf(
@@ -139,7 +139,7 @@ class SqliteGroupJourneyTest :
                 groupIds.toSet().size shouldBe inputs.size
                 groupIds.zip(inputs).forEach { (id, request) ->
                     val (_, input) = request
-                    val expected = GroupView(id, input.displayName, input.settlementCurrency, StreamRevision(1))
+                    val expected = expectedView(id, input.displayName, input.settlementCurrency)
                     reader.get(id) shouldBe expected
                     reader.events.load(StreamId(id.value))?.events?.single()?.payload shouldBe
                         GroupEstablished(input.displayName, input.settlementCurrency)
@@ -207,8 +207,8 @@ class SqliteGroupJourneyTest :
                 """
                 CREATE TRIGGER duplicate_view AFTER INSERT ON event_stream
                 BEGIN
-                    INSERT INTO group_view (group_id, revision, display_name, settlement_currency)
-                    VALUES (NEW.stream_id, NEW.revision, 'Unexpected view', 'EUR');
+                    INSERT INTO group_view (group_id, revision, data)
+                    VALUES (NEW.stream_id, NEW.revision, '{"displayName":"Unexpected view"}');
                 END
                 """.trimIndent(),
             )
@@ -317,13 +317,14 @@ class SqliteGroupJourneyTest :
             }
         }
 
+        /*
         expect("matching revisions do not conceal invalid persisted view values") {
             val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
             val backend = GroupBackend(database.dataSource)
             val groupId = backend.establishGroup()(command)
             database.executeSql("UPDATE group_view SET settlement_currency = 'unsupported'")
 
-            shouldThrow<InvalidInputException> { backend.get(groupId) }
+            shouldThrow<fairshare.domain.validation.InvalidInputException> { backend.get(groupId) }
         }
 
         expect("matching revisions do not conceal a missing name in a malformed persisted view") {
@@ -337,6 +338,30 @@ class SqliteGroupJourneyTest :
 
             shouldThrow<IllegalStateException> { backend.get(groupId) }.message shouldBe
                 "Missing display_name in persisted Group view"
+        }
+         */
+
+        expect("the read preserves a stored JSON document without interpreting its fields") {
+            val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
+            val backend = GroupBackend(database.dataSource)
+            val groupId = backend.establishGroup()(command)
+            val data = """{ "settlementCurrency": "unsupported" }"""
+            backend.jdbc.update("UPDATE group_view SET data = :data", mapOf("data" to data)) shouldBe 1
+
+            backend.get(groupId) shouldBe GroupView(groupId, StreamRevision(1), data)
+        }
+
+        expect("matching revisions with missing persisted JSON are a consistency failure") {
+            val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
+            val backend = GroupBackend(database.dataSource)
+            val groupId = backend.establishGroup()(command)
+            database.executeSql(
+                "ALTER TABLE group_view RENAME COLUMN data TO old_data",
+                "ALTER TABLE group_view ADD COLUMN data TEXT",
+            )
+
+            shouldThrow<IllegalStateException> { backend.get(groupId) }.message shouldBe
+                "Missing data in persisted Group view"
         }
 
         expect("matching revisions do not cause GetGroup to decode invalid event payloads") {
@@ -382,7 +407,16 @@ private fun GroupBackend.assertNoGroupWrites() {
     jdbc.queryForObject("SELECT count(*) FROM group_view", emptyMap<String, Any>(), Int::class.java) shouldBe 0
 }
 
-private fun expectedView(groupId: GroupId) = GroupView(groupId, name, pln, StreamRevision(1))
+private fun expectedView(
+    groupId: GroupId,
+    displayName: DisplayName = name,
+    currency: Currency = pln,
+    revision: StreamRevision = StreamRevision(1),
+): GroupView {
+    val data = """{"groupId":"${groupId.value}","displayName":"${displayName.value}",""" +
+        """"settlementCurrency":"${currency.code}","participants":[]}"""
+    return GroupView(groupId, revision, data)
+}
 
 private fun pending(event: GroupEvent) = PendingEvent(EventId.random(), instant, event)
 

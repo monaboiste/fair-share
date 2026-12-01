@@ -111,8 +111,11 @@ sqlite3 "$database" 'PRAGMA journal_mode=WAL;'
 `databasePath` must be an absolute path to a local SQLite file. Check that `sqlite3` prints `wal` before starting the
 matching application version. Startup requires an explicit SQLite JDBC URL and fails if the file is missing or its
 schema version is incompatible. It does not create or migrate the database. The migration from schema v1 requires empty
-event tables; it does not convert legacy text payloads. To opt into rollback journaling, use
-`PRAGMA journal_mode=DELETE;` instead while all processes using the database are stopped.
+event tables; it does not convert legacy text payloads. The v3 to v4 migration converts existing Group views to JSON
+without replaying events. It refuses to migrate if a Group stream or view is missing its counterpart, or if their
+revisions differ. In that case, keep the backend stopped and recover a consistent database before retrying; the
+migration does not rebuild missing or stale views. To opt into rollback journaling, use `PRAGMA journal_mode=DELETE;`
+instead while all processes using the database are stopped.
 
 Each Git worktree has its own `.data/` directory. Run the migration above for a fresh database. The current build cannot
 replay streams written with the pre-release `group-created` event type, even if the SQLite schema is compatible. It does

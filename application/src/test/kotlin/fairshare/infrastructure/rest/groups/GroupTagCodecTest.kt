@@ -17,7 +17,7 @@ class GroupTagCodecTest :
             for (revision in listOf(StreamRevision(1), StreamRevision(Long.MAX_VALUE))) {
                 val tag = GroupTagCodec.encode(groupId, revision)
 
-                tag shouldBe "\"g1.$encodedId.${revision.value}\""
+                tag shouldBe "\"g2.$encodedId.${revision.value}\""
                 val decoded = checkNotNull(GroupTagCodec.decode(tag))
                 decoded.groupId shouldBe groupId
                 decoded.revision.value shouldBe revision.value
@@ -37,7 +37,17 @@ class GroupTagCodecTest :
 
         expect("only one standalone strong supported Group tag is recognized") {
             val tag = GroupTagCodec.encode(groupId, StreamRevision(1))
-            val unsupportedTags = listOf("", " ", "*", "W/$tag", "$tag, $tag", " $tag", "$tag ", "\"g2.$encodedId.1\"")
+            val unsupportedTags = listOf(
+                "",
+                " ",
+                "*",
+                "W/$tag",
+                "$tag, $tag",
+                " $tag",
+                "$tag ",
+                "\"g1.$encodedId.1\"",
+                "\"g3.$encodedId.1\"",
+            )
 
             unsupportedTags.forEach { GroupTagCodec.decode(it) shouldBe null }
         }
@@ -53,13 +63,13 @@ class GroupTagCodecTest :
                 base64Url("1-2-3-4-5"),
             )
 
-            invalidIds.forEach { GroupTagCodec.decode("\"g1.$it.1\"") shouldBe null }
+            invalidIds.forEach { GroupTagCodec.decode("\"g2.$it.1\"") shouldBe null }
         }
 
         expect("the revision must be canonical positive decimal within the application range") {
             val invalidRevisions = listOf("", "0", "01", "-1", "+1", "1.0", "١", "9223372036854775808")
 
-            invalidRevisions.forEach { GroupTagCodec.decode("\"g1.$encodedId.$it\"") shouldBe null }
+            invalidRevisions.forEach { GroupTagCodec.decode("\"g2.$encodedId.$it\"") shouldBe null }
         }
     })
 

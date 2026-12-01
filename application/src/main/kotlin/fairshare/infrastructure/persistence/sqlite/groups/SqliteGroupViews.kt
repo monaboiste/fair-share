@@ -4,11 +4,9 @@ import fairshare.application.groups.commands.GroupReadModelProjector
 import fairshare.application.groups.queries.GroupView
 import fairshare.application.groups.queries.LoadGroupView
 import fairshare.domain.events.StreamRevision
-import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupEstablished
 import fairshare.domain.groups.GroupEvent
 import fairshare.domain.groups.GroupId
-import fairshare.domain.money.Currency
 import fairshare.infrastructure.persistence.sqlite.requireSqliteDataSource
 import fairshare.infrastructure.persistence.sqlite.requireWritableTransaction
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
@@ -49,16 +47,12 @@ internal class SqliteGroupViews(private val jdbc: NamedParameterJdbcTemplate) :
             "Inconsistent Group ${groupId.value}: stream revision $streamRevision, view revision $viewRevision"
         }
         val revision = viewRevision ?: return null
-        val name = DisplayName(row.requiredText("display_name"))
-        val currency = Currency(row.requiredText("currency"))
-        return GroupView(groupId, name, currency, StreamRevision(revision))
+        val data = checkNotNull(row.getString("data")) { "Missing data in persisted Group view" }
+        return GroupView(groupId, StreamRevision(revision), data)
     }
 
     private fun ResultSet.readRevision(column: String): Long? {
         val revision = getLong(column)
         return if (wasNull()) null else revision
     }
-
-    private fun ResultSet.requiredText(column: String): String =
-        checkNotNull(getString(column)) { "Missing $column in persisted Group view" }
 }
