@@ -21,8 +21,8 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 
 class GroupProtobufCodecsTest :
     ExpectSpec({
-        val established = GroupEstablished(DisplayName("  Café crew ☕  "), Currency.of("EUR"))
-        val changed = SettlementCurrencyChanged(Currency.of("CHF"))
+        val established = GroupEstablished(DisplayName("  Café crew ☕  "), Currency("EUR"))
+        val changed = SettlementCurrencyChanged(Currency("CHF"))
 
         expect("the configured event codec decodes both historical v1 fixtures") {
             AnnotationConfigApplicationContext(
@@ -48,12 +48,12 @@ class GroupProtobufCodecsTest :
         }
 
         expect("a display name containing a supplementary Unicode character round-trips unchanged") {
-            val event = GroupEstablished(DisplayName("  🚀 crew  "), Currency.of("EUR"))
+            val event = GroupEstablished(DisplayName("  🚀 crew  "), Currency("EUR"))
             groupEventCodec.decode(groupEventCodec.encode(event)) shouldBe event
         }
 
         expect("encoding refuses an unpaired UTF-16 surrogate instead of changing the display name") {
-            val event = GroupEstablished(DisplayName("crew \uD800"), Currency.of("EUR"))
+            val event = GroupEstablished(DisplayName("crew \uD800"), Currency("EUR"))
             shouldThrow<IllegalArgumentException> { groupEventCodec.encode(event) }
         }
 

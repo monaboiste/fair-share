@@ -31,6 +31,6 @@ internal object ProtoGroupEstablishedCodec : ProtoEventTypeCodec<GroupEstablishe
         payload.requireNoUnknownFields()
         require(payload.hasDisplayName()) { "Missing group-established v1 display name" }
         require(payload.hasSettlementCurrency()) { "Missing group-established v1 Settlement currency" }
-        return GroupEstablished(DisplayName(payload.displayName), Currency.of(payload.settlementCurrency))
+        return GroupEstablished(DisplayName(payload.displayName), Currency(payload.settlementCurrency))
     }
 }

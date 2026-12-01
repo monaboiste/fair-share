@@ -23,6 +23,6 @@ internal class CreateGroupRequest(
 ) {
     fun toCommand(): EstablishGroupCommand = EstablishGroupCommand(
         displayName = requestInput("displayName") { DisplayName(checkNotNull(displayName)) },
-        settlementCurrency = requestInput("settlementCurrency") { Currency.of(checkNotNull(settlementCurrency)) },
+        settlementCurrency = requestInput("settlementCurrency") { Currency(checkNotNull(settlementCurrency)) },
     )
 }

@@ -10,7 +10,7 @@ import io.kotest.matchers.shouldBe
 class CurrencyTest : ExpectSpec() {
     init {
         expect("a supported ISO code identifies a settlement currency") {
-            Currency.of("PLN").code shouldBe "PLN"
+            Currency("PLN").code shouldBe "PLN"
         }
 
         context("unsupported settlement currencies are rejected without normalization") {
@@ -28,7 +28,7 @@ class CurrencyTest : ExpectSpec() {
                     "precious metal" to "XAU",
                 ),
             ) { code ->
-                val failure = shouldThrow<InvalidInputException> { Currency.of(code) }
+                val failure = shouldThrow<InvalidInputException> { Currency(code) }
                 failure.code shouldBe ValidationErrorCode.UNSUPPORTED_CURRENCY
                 failure.code.id shouldBe "error.validation.unsupported-currency"
             }

@@ -14,7 +14,7 @@ class GroupViewTest :
                 GroupView(
                     GroupId("00000000-0000-0000-0000-000000000001"),
                     DisplayName("Weekend trip"),
-                    Currency.of("PLN"),
+                    Currency("PLN"),
                     StreamRevision.INITIAL,
                 )
             }

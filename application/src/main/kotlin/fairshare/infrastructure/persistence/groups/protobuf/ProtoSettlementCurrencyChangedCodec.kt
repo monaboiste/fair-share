@@ -27,6 +27,6 @@ internal object ProtoSettlementCurrencyChangedCodec : ProtoEventTypeCodec<Settle
         val payload = SettlementCurrencyChangedV1.parseFrom(bytes)
         payload.requireNoUnknownFields()
         require(payload.hasSettlementCurrency()) { "Missing settlement-currency-changed v1 Settlement currency" }
-        return SettlementCurrencyChanged(Currency.of(payload.settlementCurrency))
+        return SettlementCurrencyChanged(Currency(payload.settlementCurrency))
     }
 }

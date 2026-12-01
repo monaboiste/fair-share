@@ -14,9 +14,9 @@ class GroupTest :
     BehaviorSpec({
         val id = GroupId.random()
         val name = DisplayName("  Weekend trip  ")
-        val eur = Currency.of("EUR")
-        val pln = Currency.of("PLN")
-        val chf = Currency.of("CHF")
+        val eur = Currency("EUR")
+        val pln = Currency("PLN")
+        val chf = Currency("CHF")
         val established = GroupEstablished(name, eur)
 
         given("a newly established Group") {
