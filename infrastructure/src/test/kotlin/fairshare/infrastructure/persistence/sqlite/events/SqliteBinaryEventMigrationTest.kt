@@ -6,6 +6,8 @@ import fairshare.domain.groups.Group
 import fairshare.domain.groups.GroupEstablished
 import fairshare.domain.groups.GroupEvent
 import fairshare.domain.groups.GroupId
+import fairshare.infrastructure.persistence.groups.protobuf.groupEventCodec
+import fairshare.infrastructure.persistence.groups.protobuf.protobufFixture
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.engine.spec.tempdir
@@ -79,7 +81,7 @@ class SqliteBinaryEventMigrationTest :
             migrate(reopened, V2)
 
             JdbcTemplate(reopened).schemaVersion() shouldBe 2
-            val stream = testEventStore(reopened, GroupEventCodec).load(StreamId(STREAM_ID)).shouldNotBeNull()
+            val stream = testEventStore(reopened, groupEventCodec).load(StreamId(STREAM_ID)).shouldNotBeNull()
             stream.revision shouldBe StreamRevision(2)
             val history = stream.events.map { it.payload as GroupEvent }
             val groupId = GroupId(stream.streamId.value)
@@ -129,7 +131,7 @@ class SqliteBinaryEventMigrationTest :
             jdbc.insertEvent(CHANGE_ID, 2, "settlement-currency-changed", "0a0343".hexToByteArray())
 
             val failure = shouldThrow<InvalidEventHistoryException> {
-                testEventStore(source, GroupEventCodec).load(StreamId(STREAM_ID))
+                testEventStore(source, groupEventCodec).load(StreamId(STREAM_ID))
             }
             listOf(STREAM_ID, "sequence 2", CHANGE_ID, "settlement-currency-changed", "v1").forEach { identifier ->
                 failure.message.shouldNotBeNull() shouldContain identifier

@@ -17,7 +17,7 @@ protobuf {
 }
 
 // Generated Java sources are already outside the Kotlin formatting and Detekt targets.
-val generatedPackage = "fairshare.infrastructure.persistence.sqlite.events.protobuf"
+val generatedPackage = "fairshare.infrastructure.persistence.groups.protobuf.generated"
 val generatedMessages = "$generatedPackage.*"
 plugins.withId("fairshare.quality.conventions") {
     extensions.configure<KoverProjectExtension> {

@@ -1,4 +1,4 @@
-package fairshare.infrastructure.persistence.sqlite.events
+package fairshare.infrastructure.persistence.events
 
 import fairshare.domain.events.DomainEvent
 

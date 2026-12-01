@@ -1,6 +1,8 @@
 package fairshare.infrastructure.persistence.sqlite.events
 
 import fairshare.domain.events.DomainEvent
+import fairshare.infrastructure.persistence.events.EncodedEvent
+import fairshare.infrastructure.persistence.events.EventCodec
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.json.JsonMapper

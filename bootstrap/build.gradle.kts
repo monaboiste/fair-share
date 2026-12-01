@@ -9,9 +9,9 @@ group = "fairshare.bootstrap"
 dependencies {
     implementation(project(":application"))
     implementation(project(":domain"))
+    implementation(project(":infrastructure"))
     implementation("org.springframework:spring-tx")
 
-    runtimeOnly(project(":infrastructure"))
     runtimeOnly("org.springframework.boot:spring-boot-starter-webmvc")
     runtimeOnly("org.springframework.boot:spring-boot-starter-validation")
 

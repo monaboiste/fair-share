@@ -5,6 +5,8 @@ import fairshare.domain.events.EventId
 import fairshare.domain.events.EventStream
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
+import fairshare.infrastructure.persistence.events.EncodedEvent
+import fairshare.infrastructure.persistence.events.EventCodec
 import java.sql.ResultSet
 import java.time.DateTimeException
 import java.time.Instant
