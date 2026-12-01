@@ -67,5 +67,10 @@ internal data class ApiResponse<out T>(
     val rawBody: String,
 ) {
     val location: URI?
-        get() = headers.firstValue("Location").orElse(null)?.let(uri::resolve)
+        get() = headers.firstValue("Location")
+            .orElse(null)
+            ?.let(uri::resolve)
+
+    val etag: String?
+        get() = headers.firstValue("ETag").orElse(null)
 }
