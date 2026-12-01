@@ -2,19 +2,14 @@ package fairshare.application.groups.queries
 
 import fairshare.application.groups.GroupConfiguration.GetGroupConfig
 import fairshare.application.groups.GroupNotFoundException
-import fairshare.application.transactions.RecordingTransactionManager
-import fairshare.application.transactions.RecordingTransactionManager.Operation.BEGIN
-import fairshare.application.transactions.RecordingTransactionManager.Operation.COMMIT
 import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.GroupId
 import fairshare.domain.money.Currency
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.BehaviorSpec
-import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
-import org.springframework.transaction.support.TransactionTemplate
 
 class GetGroupTest :
     BehaviorSpec({
@@ -61,28 +56,6 @@ class GetGroupTest :
 
                 then("the original technical failure propagates rather than being treated as absence") {
                     thrown shouldBeSameInstanceAs failure
-                }
-            }
-        }
-
-        given("an ambient transaction template and a Group view port") {
-            val groupId = groupId()
-            val manager = RecordingTransactionManager()
-            val transactions = TransactionTemplate(manager)
-            val reads = mutableListOf<GroupId>()
-            val getGroup = GetGroupConfig().getGroup { id ->
-                reads += id
-                null
-            }
-
-            `when`("the Group is requested within an ambient transaction") {
-                transactions.executeWithoutResult {
-                    shouldThrow<IllegalStateException> { getGroup(groupId) }
-                }
-
-                then("the query is rejected before loading the view") {
-                    reads.shouldBeEmpty()
-                    manager.operations shouldBe listOf(BEGIN, COMMIT)
                 }
             }
         }

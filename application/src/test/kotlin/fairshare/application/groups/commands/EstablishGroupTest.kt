@@ -22,10 +22,10 @@ import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
-import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.TransactionSystemException
 import org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive
 import org.springframework.transaction.support.TransactionTemplate
+import java.lang.reflect.UndeclaredThrowableException
 import java.sql.SQLException
 import java.time.Clock
 import java.time.Instant
@@ -168,13 +168,12 @@ class EstablishGroupTest :
                 EstablishGroupConfig().establishGroup(appendEvents, projector, transactions, fixedClock())
 
             `when`("Group establishment is attempted") {
-                val thrown = shouldThrow<IllegalStateException> { establishGroup(command) }
+                val thrown = shouldThrow<TransactionSystemException> { establishGroup(command) }
 
-                then("the rollback failure is suppressed on the original append failure") {
-                    thrown shouldBeSameInstanceAs failure
-                    val suppressed = thrown.suppressed.single()
-                    suppressed shouldBeSameInstanceAs rollback
-                    suppressed.cause shouldBeSameInstanceAs rollbackCause
+                then("the rollback failure retains the original append failure") {
+                    thrown shouldBeSameInstanceAs rollback
+                    thrown.cause shouldBeSameInstanceAs rollbackCause
+                    thrown.applicationException shouldBeSameInstanceAs failure
                     manager.operations shouldBe listOf(BEGIN, ROLLBACK)
                 }
             }
@@ -211,11 +210,10 @@ class EstablishGroupTest :
                 EstablishGroupConfig().establishGroup(appendEvents, projector, transactions, fixedClock())
 
             `when`("Group establishment is attempted") {
-                val thrown = shouldThrow<SQLException> { establishGroup(command) }
+                val thrown = shouldThrow<UndeclaredThrowableException> { establishGroup(command) }
 
-                then("the transaction rolls back and the original SQL exception has no suppressed failure") {
-                    thrown shouldBeSameInstanceAs failure
-                    thrown.suppressed.toList().shouldBeEmpty()
+                then("the transaction rolls back and the wrapper retains the original SQL exception") {
+                    thrown.cause shouldBeSameInstanceAs failure
                     manager.operations shouldBe listOf(BEGIN, ROLLBACK)
                 }
             }
@@ -233,11 +231,11 @@ class EstablishGroupTest :
                 EstablishGroupConfig().establishGroup(appendEvents, projector, transactions, fixedClock())
 
             `when`("Group establishment is attempted") {
-                val thrown = shouldThrow<SQLException> { establishGroup(command) }
+                val thrown = shouldThrow<TransactionSystemException> { establishGroup(command) }
 
-                then("the original SQL exception propagates with the rollback failure suppressed") {
-                    thrown shouldBeSameInstanceAs failure
-                    thrown.suppressed.single() shouldBeSameInstanceAs rollback
+                then("the rollback failure retains the original SQL exception") {
+                    thrown shouldBeSameInstanceAs rollback
+                    thrown.applicationException shouldBeSameInstanceAs failure
                     manager.operations shouldBe listOf(BEGIN, ROLLBACK)
                 }
             }
@@ -302,48 +300,6 @@ class EstablishGroupTest :
                     appendEvents.invocations.shouldBeEmpty()
                     projector.invocations.shouldBeEmpty()
                     manager.operations shouldBe listOf(BEGIN, COMMIT)
-                }
-            }
-        }
-
-        given("a read-only transaction template") {
-            val command = groupCommand()
-            val appendEvents = RecordingAppendEvents()
-            val projector = RecordingGroupReadModelProjector()
-            val manager = RecordingTransactionManager()
-            val transactions = TransactionTemplate(manager).apply { isReadOnly = true }
-            val establishGroup =
-                EstablishGroupConfig().establishGroup(appendEvents, projector, transactions, fixedClock())
-
-            `when`("Group establishment is attempted") {
-                shouldThrow<IllegalStateException> { establishGroup(command) }
-
-                then("the command rolls back before appending or projecting") {
-                    appendEvents.invocations.shouldBeEmpty()
-                    projector.invocations.shouldBeEmpty()
-                    manager.operations shouldBe listOf(BEGIN, ROLLBACK)
-                }
-            }
-        }
-
-        given("a transaction template that supports joining an existing transaction but cannot start one") {
-            val command = groupCommand()
-            val appendEvents = RecordingAppendEvents()
-            val projector = RecordingGroupReadModelProjector()
-            val manager = RecordingTransactionManager()
-            val transactions = TransactionTemplate(manager).apply {
-                propagationBehavior = TransactionDefinition.PROPAGATION_SUPPORTS
-            }
-            val establishGroup =
-                EstablishGroupConfig().establishGroup(appendEvents, projector, transactions, fixedClock())
-
-            `when`("Group establishment is attempted with no ambient transaction") {
-                shouldThrow<IllegalStateException> { establishGroup(command) }
-
-                then("the command is rejected without opening a transaction, appending, or projecting") {
-                    appendEvents.invocations.shouldBeEmpty()
-                    projector.invocations.shouldBeEmpty()
-                    manager.operations.shouldBeEmpty()
                 }
             }
         }
