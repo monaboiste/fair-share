@@ -22,8 +22,6 @@ public class EstablishGroup(
     private val projector: GroupReadModelProjector,
     private val tx: TransactionOperations,
     private val clock: Clock,
-    private val newGroupId: () -> GroupId,
-    private val newEventId: () -> EventId,
 ) {
     /**
      * Makes one conditional append without loading or retrying. A generated ID collision is an internal failure
@@ -35,13 +33,13 @@ public class EstablishGroup(
         rejectAmbientTransaction()
 
         val group = Group.establish(
-            id = newGroupId(),
+            id = GroupId.random(),
             displayName = command.displayName,
             settlementCurrency = command.settlementCurrency,
         )
         val events = group.drainPendingEvents()
         val recordedAt = clock.instant()
-        val batch = events.map { event -> PendingEvent(newEventId(), recordedAt, event) }
+        val batch = events.map { event -> PendingEvent(EventId.random(), recordedAt, event) }
         val streamId = StreamId(group.id.value)
 
         return tx.execute { status ->
