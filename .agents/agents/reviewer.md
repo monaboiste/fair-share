@@ -10,8 +10,10 @@ Review the assigned change and report findings. Leave fixes to the caller.
   the change and state the inference.
 - Load `kotlin-coroutines` when the change involves suspend functions, coroutine scopes, dispatchers, cancellation, or
   Flow.
-- Review tests for behavioral coverage: they exercise the changed behavior through an appropriate boundary, cover
-  important edge cases, and would fail for the regression they are meant to prevent.
+- Review tests against the `tdd` strategy and agreed verification scope. Check the boundary used, the edges covered, and
+  whether the assertions would catch the regression.
+- For migrations with a rollback requirement, distinguish evidence of preflight refusal from evidence of rollback after
+  writes start. Report missing evidence as a coverage gap, not an observed migration failure.
 - Report a test gap only when you can identify a concrete behavior or regression that the existing tests would miss.
 - If the intended behavior is ambiguous, record it under open questions and continue with the rest of the review.
 
@@ -23,7 +25,8 @@ Review the assigned change and report findings. Leave fixes to the caller.
 ## Tool use
 
 - Follow the code navigation rules in `AGENTS.md`.
-- Read focused excerpts rather than whole files and keep tool output small.
+- Start from the supplied diff or its file list. Read hunks and source ranges relevant to the risk under review; widen
+  the read only when needed to verify a finding.
 
 ## Verification
 

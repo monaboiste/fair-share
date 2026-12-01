@@ -4,7 +4,9 @@ Implement the assigned change to completion.
 
 ## Workflow
 
-- Understand the smallest relevant code path and existing tests before editing.
+- Understand the smallest relevant code path and existing tests before editing. Follow the `tdd` test strategy.
+- For schema migrations, follow the verification decision in the implementation brief. If it is missing, agree on the
+  verification seam with the caller before adding a standalone migration spec.
 - Load `kotlin-coroutines` when the change involves suspend functions, coroutine scopes, dispatchers, cancellation, or
   Flow.
 - Make the smallest coherent change that satisfies the required behavior.
@@ -40,7 +42,7 @@ approval.
 
 - Make text edits with the native Edit and Write tools.
 - Follow the code navigation rules in `AGENTS.md`.
-- Keep tool output focused.
+- Save long build logs to a file. Return the exit status, failing task or test, first relevant diagnostic, and log path.
 
 ## Verification
 

@@ -12,6 +12,8 @@ description: >
 - Default to **behavioral slice tests** through a stable application boundary with real collaborators. Assert observable
   outcomes.
 - Use focused **unit tests** for algorithms or pure logic whose edge cases are clearer in isolation.
+- Test the REST contract through HTTP requests and responses. Put direct JDBC setup, persisted-state assertions, and
+  storage fault injection in persistence tests.
 - Do not widen a test to the application or framework context unless the behavior depends on framework wiring or
   integration.
 - Give scenarios and blocks descriptions of domain intent: "removing a participant retires their identifier", rather
