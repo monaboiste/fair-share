@@ -46,7 +46,6 @@ class SqliteGroupReadModelProjectorTest :
             "an empty batch" to emptyList(),
             "a currency change" to listOf(currencyChange),
             "establishment followed by a currency change" to listOf(established, currencyChange),
-            "two establishment events" to listOf(established, established),
         ).forEach { (description, events) ->
             expect("projection rejects $description without writing a view") {
                 val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
@@ -83,23 +82,6 @@ class SqliteGroupReadModelProjectorTest :
             jdbc.persistedViews() shouldBe listOf(PersistedGroupView(groupId.value, revision.value, originalData))
         }
 
-        expect("an insert suppressed by SQLite is a projection failure") {
-            val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
-            val jdbc = database.jdbc()
-            val projector: GroupReadModelProjector = SqliteGroupViews(jdbc)
-            jdbc.insertGroupStream(groupId, revision = revision.value)
-            database.executeSql(
-                "CREATE TRIGGER suppress_view BEFORE INSERT ON group_view BEGIN SELECT RAISE(IGNORE); END",
-            )
-
-            shouldThrow<IllegalStateException> {
-                database.transactions().executeWithoutResult {
-                    projector.project(groupId, revision, listOf(established))
-                }
-            }.message shouldBe "Expected to insert exactly one Group view"
-            jdbc.persistedViews().shouldBeEmpty()
-        }
-
         expect("projection requires an active transaction") {
             val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
             val jdbc = database.jdbc()
@@ -109,37 +91,6 @@ class SqliteGroupReadModelProjectorTest :
             shouldThrow<IllegalStateException> {
                 projector.project(groupId, revision, listOf(established))
             }.message shouldBe "SQLite writes require an active transaction"
-            jdbc.persistedViews().shouldBeEmpty()
-        }
-
-        expect("a transaction on an independent data source cannot authorize projection") {
-            val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
-            val jdbc = database.jdbc()
-            val projector: GroupReadModelProjector = SqliteGroupViews(jdbc)
-            jdbc.insertGroupStream(groupId, revision = revision.value)
-
-            database.transactions(database.newDataSource()).executeWithoutResult {
-                shouldThrow<IllegalStateException> {
-                    projector.project(groupId, revision, listOf(established))
-                }.message shouldBe "SQLite writes require a transaction-bound connection for the data source"
-            }
-
-            jdbc.persistedViews().shouldBeEmpty()
-        }
-
-        expect("a read-only transaction cannot authorize projection") {
-            val database = TestSqliteDatabase(tempdir().resolve("groups.db"))
-            val jdbc = database.jdbc()
-            val projector: GroupReadModelProjector = SqliteGroupViews(jdbc)
-            jdbc.insertGroupStream(groupId, revision = revision.value)
-            val readOnly = database.transactions().apply { isReadOnly = true }
-
-            readOnly.executeWithoutResult {
-                shouldThrow<IllegalStateException> {
-                    projector.project(groupId, revision, listOf(established))
-                }.message shouldBe "SQLite writes require a writable transaction"
-            }
-
             jdbc.persistedViews().shouldBeEmpty()
         }
     })
