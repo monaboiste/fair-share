@@ -18,7 +18,7 @@ public data class EstablishGroupCommand(val displayName: DisplayName, val settle
 
 /** Establishes a Group and returns its identifier only after the transaction commits successfully. */
 public class EstablishGroup(
-    private val appendEvents: AppendEvents,
+    private val stream: AppendEvents,
     private val projector: GroupReadModelProjector,
     private val tx: TransactionOperations,
     private val clock: Clock,
@@ -43,7 +43,7 @@ public class EstablishGroup(
         val streamId = StreamId(group.id.value)
 
         return tx.execute { status ->
-            when (val append = appendEvents.append(streamId, group.revision, batch)) {
+            when (val append = stream.append(streamId, group.revision, batch)) {
                 is AppendResult.Appended -> {
                     projector.project(group.id, append.revision, events)
                     group.id
