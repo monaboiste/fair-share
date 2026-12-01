@@ -1,17 +1,21 @@
 package fairshare.infrastructure.persistence.sqlite
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.ResultSet
 import java.sql.Statement
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
-import java.util.concurrent.Executors
-import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
+import kotlin.time.Duration.Companion.seconds
 
 private const val TIMEOUT_SECONDS = 10L
 
@@ -34,18 +38,29 @@ internal class PausedSnapshotDataSource(private val source: DataSource) : DataSo
 
     val queryCount: Int get() = queries.get()
 
-    fun <T> readAcrossCommit(read: () -> T, commit: (pauseReaderAtFirstRow: () -> Unit) -> Unit): T =
-        Executors.newSingleThreadExecutor().use { executor ->
-            val result = FutureTask<T> { read() }
+    suspend fun <T> readAcrossCommit(read: () -> T, commit: (pauseReaderAtFirstRow: () -> Unit) -> Unit): T =
+        withTimeout(TIMEOUT_SECONDS.seconds) {
+            val reading = async(
+                Dispatchers.IO,
+                start = CoroutineStart.LAZY,
+            ) {
+                read()
+            }
+
             try {
-                commit {
-                    executor.execute(result)
-                    check(snapshotStarted.await(TIMEOUT_SECONDS, SECONDS)) { "Reader did not reach its first row" }
+                withContext(Dispatchers.IO) {
+                    commit {
+                        reading.start()
+                        check(snapshotStarted.await(TIMEOUT_SECONDS, SECONDS)) {
+                            "Reader did not reach its first row"
+                        }
+                    }
                 }
             } finally {
                 resume.countDown()
             }
-            result.get(TIMEOUT_SECONDS, SECONDS)
+
+            reading.await()
         }
 
     override fun getConnection(): Connection {
