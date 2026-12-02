@@ -80,6 +80,15 @@ sufficient unless another applicable instruction requires more.
 - Use dependency analysis bundles for cohesive sets of artifacts, such as Spring Boot starters and framework internals.
   Keep exclusions narrow and justified.
 
+## Documentation
+
+- Keep README.md focused on developer onboarding: project overview, prerequisites, database migrations, running the
+  application, and tests.
+- Keep architectural decisions in ADRs, behavioral contracts in specifications, and implementation guidance in relevant
+  agent instructions.
+- Avoid duplicating information already documented elsewhere.
+- Update README.md only when the developer setup or workflow changes.
+
 ## Issue tracker
 
 Issues and specs live in GitHub Issues. See `docs/agents/issue-tracker.md`.
