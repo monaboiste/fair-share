@@ -41,6 +41,7 @@ internal class ProblemDocumentationController : ProblemDocumentationApi {
     """.trimIndent()
 
     @GetMapping("/problems/group-version-mismatch", produces = [MediaType.TEXT_MARKDOWN_VALUE])
+    // language=markdown
     override fun groupVersionMismatch(): String = """
         # Group Version Mismatch (412)
 
@@ -53,6 +54,7 @@ internal class ProblemDocumentationController : ProblemDocumentationApi {
     """.trimIndent()
 
     @GetMapping("/problems/precondition-required", produces = [MediaType.TEXT_MARKDOWN_VALUE])
+    // language=markdown
     override fun preconditionRequired(): String = """
         # Precondition Required (428)
 

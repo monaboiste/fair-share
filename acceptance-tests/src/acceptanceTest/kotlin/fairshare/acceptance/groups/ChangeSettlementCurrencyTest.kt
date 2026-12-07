@@ -4,8 +4,10 @@ import fairshare.acceptance.client.CreateGroupRequest
 import fairshare.acceptance.client.FairShareApiClient
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.BehaviorSpec
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 
 class ChangeSettlementCurrencyTest :
     BehaviorSpec({
@@ -23,21 +25,23 @@ class ChangeSettlementCurrencyTest :
                 val stale = fairShare.changeSettlementCurrency(location, second, "CHF")
 
                 then("the second organizer must inspect the change and explicitly resubmit") {
-                    withClue(changed.rawBody) { changed.statusCode shouldBe 200 }
-                    changed.body.shouldNotBeNull().settlementCurrency shouldBe "EUR"
+                    withClue(changed.rawBody) { changed.statusCode shouldBe 204 }
+                    changed.etag.shouldBeNull()
                     withClue(stale.rawBody) { stale.statusCode shouldBe 412 }
 
                     val refreshed = fairShare.getGroup(location)
-                    refreshed.body shouldBe changed.body
-                    refreshed.etag shouldBe changed.etag
+                    refreshed.body.shouldNotBeNull().settlementCurrency shouldBe "EUR"
 
                     val freshTag = refreshed.etag.shouldNotBeNull()
+                    freshTag shouldNotBe second
+
                     val resubmitted = fairShare.changeSettlementCurrency(location, freshTag, "CHF")
-                    withClue(resubmitted.rawBody) { resubmitted.statusCode shouldBe 200 }
+                    withClue(resubmitted.rawBody) { resubmitted.statusCode shouldBe 204 }
+                    resubmitted.etag.shouldBeNull()
+
                     val committed = fairShare.getGroup(location)
                     committed.body.shouldNotBeNull().settlementCurrency shouldBe "CHF"
-                    committed.body shouldBe resubmitted.body
-                    committed.etag shouldBe resubmitted.etag
+                    committed.etag.shouldNotBeNull() shouldNotBe freshTag
                 }
             }
         }

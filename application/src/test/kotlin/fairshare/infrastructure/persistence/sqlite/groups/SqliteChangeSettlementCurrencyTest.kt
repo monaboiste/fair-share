@@ -30,8 +30,10 @@ import fairshare.infrastructure.rest.groups.initialGroupTag
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.datatest.withData
 import io.kotest.engine.spec.tempdir
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -94,9 +96,10 @@ class SqliteChangeSettlementCurrencyTest :
                 )
             }
 
-            setOf(first.status, second.status) shouldBe setOf(200, 412)
+            setOf(first.status, second.status) shouldBe setOf(204, 412)
             val (winner, loser, currency) =
-                if (first.status == 200) Triple(first, second, "EUR") else Triple(second, first, "CHF")
+                if (first.status == 204) Triple(first, second, "EUR") else Triple(second, first, "CHF")
+            winner.expectNoContent()
             loser.expectProblemType("group-version-mismatch")
             val reopened = TestSqliteDatabase(file)
             val reopenedApi = GroupApiFixture(reopened)
@@ -104,9 +107,10 @@ class SqliteChangeSettlementCurrencyTest :
                 .andExpect { status { isOk() } }
                 .expectGroupSnapshot(groupId.value, groupName.value, currency)
                 .andReturn().response
-            latest.etag() shouldBe winner.etag()
-            latest.contentAsByteArray shouldBe winner.contentAsByteArray
-            existingReader.mvc().read(groupId).contentAsByteArray shouldBe winner.contentAsByteArray
+            latest.etag() shouldNotBe tag
+            val refreshed = existingReader.mvc().read(groupId)
+            refreshed.etag() shouldBe latest.etag()
+            refreshed.contentAsByteArray shouldBe latest.contentAsByteArray
             val history = reopenedApi.events.load(StreamId(groupId.value)).shouldNotBeNull()
             history.revision shouldBe StreamRevision(2)
             val change = SettlementCurrencyChanged(Currency(currency))
@@ -180,7 +184,7 @@ class SqliteChangeSettlementCurrencyTest :
                 .expectGroupSnapshot(groupId.value, groupName.value, "CHF")
         }
 
-        expect("a no-op retains the exact g2 representation produced by the existing migration") {
+        expect("a migrated view stays intact on a no-op and persists a real change across reopen") {
             val file = tempdir().resolve("groups.db")
             val groupId = GroupId.random()
             establishBeforeJsonMigration(file, groupId)
@@ -188,16 +192,17 @@ class SqliteChangeSettlementCurrencyTest :
             val api = GroupApiFixture(database).mvc()
             val before = api.read(groupId)
 
-            val same = api.change(groupId, before.etag(), "PLN")
-            val changed = api.change(groupId, before.etag(), "CHF")
+            api.change(groupId, before.etag(), "PLN").expectNoContent()
+            val afterNoOp = api.read(groupId)
+            afterNoOp.etag() shouldBe before.etag()
+            afterNoOp.contentAsByteArray shouldBe before.contentAsByteArray
 
-            same.status shouldBe 200
-            same.etag() shouldBe before.etag()
-            same.contentAsByteArray shouldBe before.contentAsByteArray
-            changed.status shouldBe 200
-            val reopened = GroupApiFixture(TestSqliteDatabase(file)).mvc().read(groupId)
-            reopened.etag() shouldBe changed.etag()
-            reopened.contentAsByteArray shouldBe changed.contentAsByteArray
+            api.change(groupId, before.etag(), "CHF").expectNoContent()
+            val reopened = GroupApiFixture(TestSqliteDatabase(file)).mvc().get("/groups/${groupId.value}")
+                .andExpect { status { isOk() } }
+                .expectGroupSnapshot(groupId.value, groupName.value, "CHF")
+                .andReturn().response
+            reopened.etag() shouldNotBe before.etag()
         }
     })
 
@@ -239,6 +244,12 @@ private fun MockMvc.change(groupId: GroupId, tag: String, currency: String): Moc
     }.andReturn().response
 
 private fun MockHttpServletResponse.etag(): String = getHeader(HttpHeaders.ETAG).shouldNotBeNull()
+
+private fun MockHttpServletResponse.expectNoContent() {
+    status shouldBe 204
+    contentAsByteArray.size shouldBe 0
+    getHeader(HttpHeaders.ETAG).shouldBeNull()
+}
 
 private fun MockHttpServletResponse.expectProblemType(slug: String) {
     val mediaType = MediaType.parseMediaType(contentType.shouldNotBeNull())

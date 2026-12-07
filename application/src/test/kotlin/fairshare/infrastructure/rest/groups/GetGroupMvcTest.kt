@@ -115,18 +115,20 @@ class GetGroupMvcTest : BehaviorSpec() {
             val originalTag = before.getHeader(HttpHeaders.ETAG).shouldNotBeNull()
 
             `when`("a caller keeps and then changes the Settlement currency") {
-                val unchanged = changeCurrency(location, originalTag, "PLN")
-                val changed = changeCurrency(location, originalTag, "EUR")
-                val after = readGroup(location)
+                changeCurrency(location, originalTag, "PLN")
+                val afterNoOp = readGroup(location)
+                changeCurrency(location, originalTag, "EUR")
+                val afterChange = readGroup(location)
 
-                then("PATCH and GET return identical bytes for both revisions") {
-                    unchanged.getHeader(HttpHeaders.ETAG) shouldBe originalTag
-                    unchanged.contentAsByteArray shouldBe before.contentAsByteArray
-                    val newTag = changed.getHeader(HttpHeaders.ETAG).shouldNotBeNull()
-                    (newTag == originalTag) shouldBe false
-                    after.getHeader(HttpHeaders.ETAG) shouldBe newTag
-                    changed.contentAsByteArray shouldBe after.contentAsByteArray
-                    JsonPathExpectationsHelper("$.settlementCurrency").assertValue(after.contentAsString, "EUR")
+                then("both successes are empty and only the real change advances the GET validator") {
+                    afterNoOp.getHeader(HttpHeaders.ETAG) shouldBe originalTag
+                    afterNoOp.contentAsByteArray shouldBe before.contentAsByteArray
+                    (afterChange.getHeader(HttpHeaders.ETAG).shouldNotBeNull() == originalTag) shouldBe false
+                    JsonPathExpectationsHelper("$.settlementCurrency").assertValue(afterChange.contentAsString, "EUR")
+                    JsonPathExpectationsHelper("$.displayName").assertValue(
+                        afterChange.contentAsString,
+                        "\"Łódź\" \\ 🚀\u0000\u001a\n\t",
+                    )
                 }
             }
         }
@@ -144,8 +146,9 @@ class GetGroupMvcTest : BehaviorSpec() {
                         .andExpect { jsonPath("$.errors") { doesNotExist() } }
 
                     val fresh = getCurrentTag(location)
-                    val changed = changeCurrency(location, fresh, "CHF")
-                    JsonPathExpectationsHelper("$.settlementCurrency").assertValue(changed.contentAsString, "CHF")
+                    changeCurrency(location, fresh, "CHF")
+                    val latest = readGroup(location)
+                    JsonPathExpectationsHelper("$.settlementCurrency").assertValue(latest.contentAsString, "CHF")
                 }
             }
         }
@@ -375,11 +378,13 @@ class GetGroupMvcTest : BehaviorSpec() {
             locale(Locale.ENGLISH)
         }
 
-    private fun changeCurrency(location: String, etag: String, currency: String): MockHttpServletResponse =
+    private fun changeCurrency(location: String, etag: String, currency: String) {
         requestCurrency(location, """{"settlementCurrency":"$currency"}""", etag).andExpect {
-            status { isOk() }
-            content { contentTypeCompatibleWith(MediaType.APPLICATION_JSON) }
-        }.andReturn().response
+            status { isNoContent() }
+            content { bytes(byteArrayOf()) }
+            header { doesNotExist(HttpHeaders.ETAG) }
+        }
+    }
 
     private fun getCurrentTag(location: String): String = readGroup(location)
         .getHeader(HttpHeaders.ETAG).shouldNotBeNull()

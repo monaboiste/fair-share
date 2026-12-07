@@ -11,7 +11,6 @@ import fairshare.domain.events.EventStream
 import fairshare.domain.events.PendingEvent
 import fairshare.domain.events.StreamId
 import fairshare.domain.events.StreamRevision
-import fairshare.domain.groups.DisplayName
 import fairshare.domain.groups.Group
 import fairshare.domain.groups.GroupEvent
 import fairshare.domain.groups.GroupId
@@ -31,14 +30,6 @@ internal data class ChangeSettlementCurrencyCommand(
     }
 }
 
-/** The local state and revision from this command's commit, or its verified snapshot for a no-op. */
-internal data class ChangeSettlementCurrencyOutcome(
-    val groupId: GroupId,
-    val displayName: DisplayName,
-    val settlementCurrency: Currency,
-    val revision: StreamRevision,
-)
-
 /** Changes a Group's Settlement currency without overwriting concurrent changes. */
 internal class ChangeSettlementCurrency(
     private val loadEvents: LoadEvents,
@@ -48,50 +39,53 @@ internal class ChangeSettlementCurrency(
     private val clock: Clock,
 ) {
     /**
-     * Verifies one snapshot, then changes the Settlement currency and returns only after confirmed commit.
-     * Retaining the currency returns the verified snapshot without opening a write transaction.
+     * Verifies one snapshot and completes a currency change only after confirmed commit.
+     * Retaining the currency completes without opening a write transaction.
      * Invalid history and technical failures are not precondition failures; nothing is retried.
      *
      * @throws GroupNotFoundException if the stream does not exist.
      * @throws GroupVersionMismatchException if the expected revision does not match at load or append.
      * @throws IllegalStateException if called within an ambient transaction or if recorded history is invalid.
      */
-    operator fun invoke(command: ChangeSettlementCurrencyCommand): ChangeSettlementCurrencyOutcome {
+    operator fun invoke(command: ChangeSettlementCurrencyCommand) {
         rejectAmbientTransaction()
 
         val streamId = StreamId(command.groupId.value)
         val snapshot = loadEvents.load(streamId) ?: throw GroupNotFoundException(command.groupId)
         val group = snapshot.rehydrateGroup(command.groupId, streamId)
-        if (group.revision != command.expectedRevision) throw GroupVersionMismatchException(group.id)
+        if (group.revision != command.expectedRevision) {
+            throw GroupVersionMismatchException(group.id)
+        }
 
         group.changeSettlementCurrency(command.settlementCurrency)
         val events = group.drainPendingEvents()
-        if (events.isEmpty()) return group.currencyOutcome(group.revision)
 
-        return group.currencyOutcome(commit(streamId, group, events))
+        if (events.isEmpty()) {
+            return
+        }
+
+        commit(streamId, group, events)
     }
 
-    private fun commit(streamId: StreamId, group: Group, events: List<GroupEvent>): StreamRevision {
+    private fun commit(streamId: StreamId, group: Group, events: List<GroupEvent>) {
         val recordedAt = clock.instant()
         val batch = events.map { event -> PendingEvent(EventId.random(), recordedAt, event) }
-        return tx.execute { status ->
+        val appended = tx.execute { status ->
             when (val append = appendEvents.append(streamId, group.revision, batch)) {
                 is AppendResult.Appended -> {
                     projector.project(group.id, append.revision, events)
-                    append.revision
+                    true
                 }
 
                 AppendResult.RevisionMismatch -> {
                     status.setRollbackOnly()
-                    null
+                    false
                 }
             }
-        } ?: throw GroupVersionMismatchException(group.id)
+        }
+        if (!appended) throw GroupVersionMismatchException(group.id)
     }
 }
-
-private fun Group.currencyOutcome(revision: StreamRevision): ChangeSettlementCurrencyOutcome =
-    ChangeSettlementCurrencyOutcome(id, displayName, settlementCurrency, revision)
 
 private fun EventStream.rehydrateGroup(groupId: GroupId, expectedStreamId: StreamId): Group {
     check(streamId == expectedStreamId) {
