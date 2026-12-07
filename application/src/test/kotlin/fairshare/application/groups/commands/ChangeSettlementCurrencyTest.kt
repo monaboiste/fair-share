@@ -25,10 +25,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.datatest.withData
 import io.kotest.matchers.collections.shouldBeEmpty
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
-import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import org.springframework.transaction.TransactionSystemException
 import org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive
@@ -49,7 +46,7 @@ class ChangeSettlementCurrencyTest :
                 AppendResult.Appended(assigned)
             })
             val change = fixture.useCase(
-                project = GroupReadModelProjector { id, revision, facts ->
+                project = { id, revision, facts ->
                     isActualTransactionActive() shouldBe true
                     fixture.append.invocations.size shouldBe 1
                     fixture.projector.project(id, revision, facts)
@@ -109,9 +106,10 @@ class ChangeSettlementCurrencyTest :
             val invalid = snapshot(established, SettlementCurrencyChanged(zloty))
             val fixture = CurrencyChangeFixture(invalid)
 
-            val failure = shouldThrow<IllegalStateException> { fixture.useCase()(command()) }
-            failure.cause.shouldBeInstanceOf<GroupReplayException>().sequence shouldBe 2L
-            failure.message.shouldNotBeNull() shouldContain invalid.events.last().eventId.value.toString()
+            val failure = shouldThrow<GroupReplayException> { fixture.useCase()(command()) }
+            failure.groupId shouldBe groupId
+            failure.revision shouldBe invalid.revision
+            failure.sequence shouldBe 2L
             fixture.assertNoWrite()
         }
 
@@ -144,7 +142,7 @@ class ChangeSettlementCurrencyTest :
         expect("a checked projection failure rolls back the append and retains its cause") {
             val fixture = CurrencyChangeFixture()
             val fault = SQLException("projection failed")
-            val change = fixture.useCase(project = GroupReadModelProjector { _, _, _ -> throw fault })
+            val change = fixture.useCase(project = { _, _, _ -> throw fault })
 
             shouldThrow<UndeclaredThrowableException> { change(command()) }.cause shouldBeSameInstanceAs fault
             fixture.manager.operations shouldBe listOf(BEGIN, ROLLBACK)
@@ -231,7 +229,7 @@ private class CurrencyChangeFixture(
     private val clock = object : Clock() {
         override fun getZone(): ZoneId = ZoneOffset.UTC
 
-        override fun withZone(zone: ZoneId): Clock = Clock.fixed(now, zone)
+        override fun withZone(zone: ZoneId): Clock = fixed(now, zone)
 
         override fun instant(): Instant {
             manager.operations.shouldBeEmpty()
