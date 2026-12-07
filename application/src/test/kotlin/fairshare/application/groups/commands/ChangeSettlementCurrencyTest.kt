@@ -31,8 +31,6 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import org.springframework.transaction.TransactionSystemException
-import org.springframework.transaction.support.TransactionCallback
-import org.springframework.transaction.support.TransactionOperations
 import org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive
 import org.springframework.transaction.support.TransactionTemplate
 import java.lang.reflect.UndeclaredThrowableException
@@ -44,7 +42,7 @@ import java.time.ZoneOffset
 
 class ChangeSettlementCurrencyTest :
     ExpectSpec({
-        expect("a currency change appends and projects its fact before returning the assigned revision") {
+        expect("a currency change appends and projects its fact at the assigned revision before completing") {
             val assigned = StreamRevision(7)
             val fixture = CurrencyChangeFixture(appendResult = {
                 isActualTransactionActive() shouldBe true
@@ -58,7 +56,7 @@ class ChangeSettlementCurrencyTest :
                 },
             )
 
-            change(command()) shouldBe ChangeSettlementCurrencyOutcome(groupId, displayName, euros, assigned)
+            change(command())
             val append = fixture.append.invocations.single()
             append.streamId shouldBe streamId
             append.expectedRevision shouldBe firstRevision
@@ -74,11 +72,10 @@ class ChangeSettlementCurrencyTest :
             fixture.manager.operations shouldBe listOf(BEGIN, COMMIT)
         }
 
-        expect("retaining the current currency returns the snapshot without a transaction or event metadata") {
+        expect("retaining the current currency succeeds without a transaction or event metadata") {
             val fixture = CurrencyChangeFixture(snapshot(established, SettlementCurrencyChanged(euros)))
 
-            fixture.useCase()(command(StreamRevision(2))) shouldBe
-                ChangeSettlementCurrencyOutcome(groupId, displayName, euros, StreamRevision(2))
+            fixture.useCase()(command(StreamRevision(2)))
             fixture.loads shouldBe listOf(streamId)
             fixture.assertNoWrite()
         }
@@ -193,28 +190,6 @@ class ChangeSettlementCurrencyTest :
             fixture.projector.invocations.size shouldBe 1
             fixture.manager.operations shouldBe listOf(BEGIN, COMMIT)
         }
-
-        expect("a later committed change cannot replace the first command's response") {
-            val earlier = CurrencyChangeFixture()
-            val francs = Currency("CHF")
-            val later = CurrencyChangeFixture(
-                snapshot(established, SettlementCurrencyChanged(euros)),
-                appendResult = { AppendResult.Appended(StreamRevision(3)) },
-            )
-            val tx = object : TransactionTemplate(earlier.manager) {
-                override fun <T> execute(action: TransactionCallback<T>): T = super.execute(action).also {
-                    earlier.manager.operations shouldBe listOf(BEGIN, COMMIT)
-                    later.useCase()(command(StreamRevision(2), francs)).settlementCurrency shouldBe francs
-                    later.manager.operations shouldBe listOf(BEGIN, COMMIT)
-                }
-            }
-
-            val response = earlier.useCase(transactions = tx)(command())
-
-            response shouldBe ChangeSettlementCurrencyOutcome(groupId, displayName, euros, StreamRevision(2))
-            earlier.loads shouldBe listOf(streamId)
-            earlier.append.invocations.size shouldBe 1
-        }
     })
 
 private val groupId = GroupId.random()
@@ -226,8 +201,8 @@ private val zloty = Currency("PLN")
 private val euros = Currency("EUR")
 private val established = GroupEstablished(displayName, zloty)
 
-private fun command(revision: StreamRevision = firstRevision, currency: Currency = euros) =
-    ChangeSettlementCurrencyCommand(groupId, revision, currency)
+private fun command(revision: StreamRevision = firstRevision) =
+    ChangeSettlementCurrencyCommand(groupId, revision, euros)
 
 private fun snapshot(vararg facts: DomainEvent, id: StreamId = streamId): EventStream = EventStream(
     id,
@@ -265,10 +240,8 @@ private class CurrencyChangeFixture(
         }
     }
 
-    fun useCase(
-        project: GroupReadModelProjector = projector,
-        transactions: TransactionOperations = TransactionTemplate(manager),
-    ) = ChangeSettlementCurrency(load, append, project, transactions, clock)
+    fun useCase(project: GroupReadModelProjector = projector) =
+        ChangeSettlementCurrency(load, append, project, TransactionTemplate(manager), clock)
 
     fun assertNoWrite() {
         manager.operations.shouldBeEmpty()

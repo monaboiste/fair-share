@@ -29,14 +29,15 @@ internal class FairShareApiClient(
     fun getGroup(location: URI): ApiResponse<GroupResponse> =
         sendGroupRequest(requestTo(location).GET().build(), expectedStatus = 200, GroupResponse::class.java)
 
-    fun changeSettlementCurrency(location: URI, etag: String, settlementCurrency: String): ApiResponse<GroupResponse> {
+    fun changeSettlementCurrency(location: URI, etag: String, settlementCurrency: String): ApiResponse<Unit> {
         val body = jsonMapper.writeValueAsString(mapOf("settlementCurrency" to settlementCurrency))
         val request = requestTo(location.resolve("${location.path}/currency"))
             .header("Content-Type", "application/json")
             .header("If-Match", etag)
             .method("PATCH", HttpRequest.BodyPublishers.ofString(body))
             .build()
-        return sendGroupRequest(request, expectedStatus = 200, GroupResponse::class.java)
+
+        return httpClient.send(request, HttpResponse.BodyHandlers.ofString()).toApiResponse(null)
     }
 
     private fun requestTo(uri: URI): HttpRequest.Builder = HttpRequest.newBuilder(uri).timeout(requestTimeout)
@@ -51,8 +52,11 @@ internal class FairShareApiClient(
         val uri = response.uri()
         val rawBody = response.body()
         val body = if (status == expectedStatus) decodeGroup(status, uri, rawBody, bodyType) else null
-        return ApiResponse(status, uri, response.headers(), body, rawBody)
+        return response.toApiResponse(body)
     }
+
+    private fun <T : Any> HttpResponse<String>.toApiResponse(decodedBody: T?): ApiResponse<T> =
+        ApiResponse(statusCode(), uri(), headers(), decodedBody, body())
 
     private fun <T : Any> decodeGroup(status: Int, uri: URI, rawBody: String, bodyType: Class<T>): T {
         val message = "Expected ${bodyType.simpleName} in HTTP $status from $uri: $rawBody"
