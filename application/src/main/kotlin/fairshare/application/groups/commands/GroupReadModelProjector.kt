@@ -4,9 +4,7 @@ import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.GroupEvent
 import fairshare.domain.groups.GroupId
 
-/**
- * Applies recorded Group facts to the read model. The live write path supports only a single establishment event.
- */
+/** Applies recorded Group facts to the read model. Live writes currently contain one fact per batch. */
 internal fun interface GroupReadModelProjector {
     /**
      * Projects the nonempty, ordered [events] just appended for [groupId] at their assigned positive stream [revision].

@@ -7,6 +7,8 @@ import fairshare.domain.events.StreamRevision
 import fairshare.domain.groups.GroupEstablished
 import fairshare.domain.groups.GroupEvent
 import fairshare.domain.groups.GroupId
+import fairshare.domain.groups.SettlementCurrencyChanged
+import fairshare.infrastructure.groups.GroupJson
 import fairshare.infrastructure.persistence.sqlite.requireSqliteDataSource
 import fairshare.infrastructure.persistence.sqlite.requireWritableTransaction
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
@@ -20,15 +22,22 @@ internal class SqliteGroupViews(private val jdbc: NamedParameterJdbcTemplate) :
 
     override fun project(groupId: GroupId, revision: StreamRevision, events: List<GroupEvent>) {
         requireWritableTransaction(dataSource)
-        val event = events.singleOrNull()
-        check(event is GroupEstablished) { "Group projection requires a single GroupEstablished event" }
-        val parameters = mapOf(
-            "groupId" to groupId.value,
-            "revision" to revision.value,
-            "displayName" to event.displayName.value,
-            "settlementCurrency" to event.settlementCurrency.code,
-        )
-        check(jdbc.update(SqliteGroupQueries.INSERT, parameters) == 1) { "Expected to insert exactly one Group view" }
+        val event = checkNotNull(events.singleOrNull()) { "Group projection requires one event" }
+        val key = mapOf("groupId" to groupId.value, "revision" to revision.value)
+        val rows = when (event) {
+            is GroupEstablished -> jdbc.update(
+                SqliteGroupQueries.INSERT,
+                key + ("data" to GroupJson.encode(groupId, event.displayName, event.settlementCurrency)),
+            )
+
+            is SettlementCurrencyChanged -> jdbc.update(
+                SqliteGroupQueries.CHANGE_CURRENCY,
+                key + ("settlementCurrency" to event.settlementCurrency.code),
+            )
+        }
+        check(rows == 1) {
+            "Expected to project one Group view for ${groupId.value} at revision ${revision.value}"
+        }
     }
 
     override fun load(groupId: GroupId): GroupView? {

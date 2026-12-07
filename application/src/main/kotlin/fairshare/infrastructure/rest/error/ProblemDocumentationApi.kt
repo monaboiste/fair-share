@@ -5,6 +5,10 @@ internal interface ProblemDocumentationApi {
 
     fun groupNotFound(): String
 
+    fun groupVersionMismatch(): String
+
+    fun preconditionRequired(): String
+
     fun invalidGroup(): String
 
     fun internalError(): String

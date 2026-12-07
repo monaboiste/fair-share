@@ -29,6 +29,16 @@ internal class FairShareApiClient(
     fun getGroup(location: URI): ApiResponse<GroupResponse> =
         sendGroupRequest(requestTo(location).GET().build(), expectedStatus = 200, GroupResponse::class.java)
 
+    fun changeSettlementCurrency(location: URI, etag: String, settlementCurrency: String): ApiResponse<GroupResponse> {
+        val body = jsonMapper.writeValueAsString(mapOf("settlementCurrency" to settlementCurrency))
+        val request = requestTo(location.resolve("${location.path}/currency"))
+            .header("Content-Type", "application/json")
+            .header("If-Match", etag)
+            .method("PATCH", HttpRequest.BodyPublishers.ofString(body))
+            .build()
+        return sendGroupRequest(request, expectedStatus = 200, GroupResponse::class.java)
+    }
+
     private fun requestTo(uri: URI): HttpRequest.Builder = HttpRequest.newBuilder(uri).timeout(requestTimeout)
 
     private fun <T : Any> sendGroupRequest(

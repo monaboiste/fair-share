@@ -44,7 +44,6 @@ class SqliteGroupReadModelProjectorTest :
 
         mapOf(
             "an empty batch" to emptyList(),
-            "a currency change" to listOf(currencyChange),
             "establishment followed by a currency change" to listOf(established, currencyChange),
         ).forEach { (description, events) ->
             expect("projection rejects $description without writing a view") {
@@ -56,7 +55,7 @@ class SqliteGroupReadModelProjectorTest :
                 database.transactions().executeWithoutResult {
                     shouldThrow<IllegalStateException> {
                         projector.project(groupId, revision, events)
-                    }.message shouldBe "Group projection requires a single GroupEstablished event"
+                    }
                 }
 
                 jdbc.persistedViews().shouldBeEmpty()

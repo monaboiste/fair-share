@@ -1,8 +1,8 @@
 package fairshare.infrastructure.rest.error
 
 import fairshare.application.groups.GroupNotFoundException
+import fairshare.application.groups.GroupVersionMismatchException
 import fairshare.domain.groups.GroupId
-import fairshare.infrastructure.rest.error.model.FieldError
 import fairshare.infrastructure.rest.error.model.ProblemType
 import org.slf4j.LoggerFactory
 import org.springframework.beans.TypeMismatchException
@@ -31,11 +31,12 @@ import java.net.URI
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice
 internal class RestExceptionHandler(
-    private val messages: MessageSource,
+    messages: MessageSource,
     @Value($$"${fair-share.rest.problem-origin}")
     private val problemOrigin: URI,
 ) : ResponseEntityExceptionHandler() {
     private val log = LoggerFactory.getLogger(RestExceptionHandler::class.java)
+    private val problems = RestProblems(messages, problemOrigin)
 
     override fun handleHttpMessageNotReadable(
         ex: HttpMessageNotReadableException,
@@ -43,7 +44,7 @@ internal class RestExceptionHandler(
         status: HttpStatusCode,
         request: WebRequest,
     ): ResponseEntity<Any>? {
-        val problem = problem(ProblemType.INVALID_REQUEST, request)
+        val problem = problems.problem(ProblemType.INVALID_REQUEST, request.locale)
         val cause = ex.cause
 
         if (cause is MismatchedInputException) {
@@ -55,7 +56,7 @@ internal class RestExceptionHandler(
 
             if (segments.isNotEmpty()) {
                 val code = if (cause is UnrecognizedPropertyException) UNSUPPORTED_FIELD else INVALID_TYPE
-                problem.setProperty("errors", listOf(fieldError(segments, code, request)))
+                problem.setProperty("errors", listOf(problems.fieldError(segments, code, request.locale)))
             }
         }
 
@@ -68,20 +69,20 @@ internal class RestExceptionHandler(
         status: HttpStatusCode,
         request: WebRequest,
     ): ResponseEntity<Any>? {
-        val problem = problem(ProblemType.INVALID_REQUEST, request)
+        val problem = problems.problem(ProblemType.INVALID_REQUEST, request.locale)
         val errors = buildList {
             for (error in ex.bindingResult.fieldErrors) {
                 val segments = FIELD_PATH.findAll(error.field).map { it.value }.toList()
 
                 if (error.code == "NotNull") {
-                    add(fieldError(segments.dropLast(1), REQUIRED_FIELD, request))
+                    add(problems.fieldError(segments.dropLast(1), REQUIRED_FIELD, request.locale))
                 } else {
-                    add(fieldError(segments, INVALID_VALUE, request))
+                    add(problems.fieldError(segments, INVALID_VALUE, request.locale))
                 }
             }
 
             for (ignored in ex.bindingResult.globalErrors) {
-                add(fieldError(emptyList(), INVALID_VALUE, request))
+                add(problems.fieldError(emptyList(), INVALID_VALUE, request.locale))
             }
         }
 
@@ -107,17 +108,23 @@ internal class RestExceptionHandler(
     }
 
     @ExceptionHandler(GroupNotFoundException::class)
-    fun handleGroupNotFound(ex: RuntimeException, request: WebRequest): ResponseEntity<Any>? {
-        val type = ProblemType.GROUP_NOT_FOUND
-        val headers = HttpHeaders().apply { setCacheControl(CacheControl.noCache().cachePrivate()) }
-        return handleExceptionInternal(ex, problem(type, request), headers, type.status, request)
-    }
+    fun handleGroupNotFound(ex: RuntimeException, request: WebRequest): ResponseEntity<Any>? =
+        requestProblem(ex, ProblemType.GROUP_NOT_FOUND, request)
+
+    @ExceptionHandler(GroupVersionMismatchException::class)
+    fun handleGroupVersionMismatch(ex: GroupVersionMismatchException, request: WebRequest): ResponseEntity<Any>? =
+        requestProblem(ex, ProblemType.GROUP_VERSION_MISMATCH, request)
+
+    @ExceptionHandler(RequestProblemException::class)
+    fun handleRequestProblem(ex: RequestProblemException, request: WebRequest): ResponseEntity<Any>? =
+        requestProblem(ex, ex.type, request)
 
     @ExceptionHandler(InvalidRequestInputException::class)
     fun handleInvalidRequestInput(ex: InvalidRequestInputException, request: WebRequest): ResponseEntity<Any>? {
         val type = ProblemType.INVALID_GROUP
-        val problem = problem(type, request)
-        problem.setProperty("errors", listOf(fieldError(listOf(ex.field), ex.failure.code.id, request)))
+        val problem = problems.problem(type, request.locale)
+        val fieldError = problems.fieldError(listOf(ex.field), ex.failure.code.id, request.locale)
+        problem.setProperty("errors", listOf(fieldError))
         return handleExceptionInternal(ex, problem, HttpHeaders(), type.status, request)
     }
 
@@ -135,11 +142,11 @@ internal class RestExceptionHandler(
         val responseBody = when (statusCode) {
             HttpStatus.BAD_REQUEST -> (body as? ProblemDetail)
                 ?.takeIf { it.type == problemOrigin.resolve(ProblemType.INVALID_REQUEST.path) }
-                ?: problem(ProblemType.INVALID_REQUEST, request)
+                ?: problems.problem(ProblemType.INVALID_REQUEST, request.locale)
 
             HttpStatus.INTERNAL_SERVER_ERROR -> {
                 log.error("Unexpected REST failure", ex)
-                problem(ProblemType.INTERNAL_ERROR, request)
+                problems.problem(ProblemType.INTERNAL_ERROR, request.locale)
             }
 
             else -> body
@@ -148,26 +155,16 @@ internal class RestExceptionHandler(
         return super.handleExceptionInternal(ex, responseBody, headers, statusCode, request)
     }
 
-    private fun problem(type: ProblemType, request: WebRequest): ProblemDetail {
-        val detail = message(type.messageKey, type.defaultDetail, request)
-        val problem = ProblemDetail.forStatusAndDetail(type.status, detail)
-
-        problem.type = problemOrigin.resolve(type.path)
-        problem.title = type.title
-
-        return problem
+    private fun requestProblem(ex: Exception, type: ProblemType, request: WebRequest): ResponseEntity<Any>? {
+        val headers = HttpHeaders().apply {
+            when (type) {
+                ProblemType.GROUP_NOT_FOUND -> setCacheControl(CacheControl.noCache().cachePrivate())
+                ProblemType.PRECONDITION_REQUIRED -> setCacheControl(CacheControl.noStore())
+                else -> Unit
+            }
+        }
+        return handleExceptionInternal(ex, problems.problem(type, request.locale), headers, type.status, request)
     }
-
-    private fun fieldError(segments: List<String>, code: String, request: WebRequest): FieldError {
-        val pointer = segments.joinToString(separator = "") { "/" + it.replace("~", "~0").replace("/", "~1") }
-        val fragment = URI(null, null, "", null, pointer).toASCIIString()
-        val detail = message(code, "Invalid request input.", request)
-
-        return FieldError(fragment, code, detail)
-    }
-
-    private fun message(code: String, fallback: String, request: WebRequest): String =
-        messages.getMessage(code, null, null, request.locale) ?: fallback
 
     private companion object {
         const val REQUIRED_FIELD = "error.validation.required-field"

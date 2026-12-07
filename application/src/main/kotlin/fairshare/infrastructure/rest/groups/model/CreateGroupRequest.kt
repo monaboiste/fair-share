@@ -9,7 +9,7 @@ import fairshare.infrastructure.rest.error.requestInput
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Pattern
 
-private const val UNICODE_SCALARS = "[^\\uD800-\\uDFFF]*"
+internal const val UNICODE_SCALARS = "[^\\uD800-\\uDFFF]*"
 
 internal class CreateGroupRequest(
     @field:NotNull
