@@ -19,7 +19,9 @@ internal class ChangeSettlementCurrencyController(private val changeCurrency: Ch
         val tag = webRequest.requireGroupTag()
         val currency = request.toCurrency()
         val id = parseGroupId(groupId)
-        if (tag.groupId != id) throw GroupVersionMismatchException(id)
+        if (tag.groupId != id) { // todo(msz): remove
+            throw GroupVersionMismatchException(id)
+        }
 
         changeCurrency(ChangeSettlementCurrencyCommand(id, tag.revision, currency))
     }
