@@ -51,12 +51,9 @@ internal class ChangeSettlementCurrency(
         rejectAmbientTransaction()
 
         val streamId = StreamId(command.groupId.value)
-        val snapshot = loadEvents.load(streamId) ?: throw GroupNotFoundException(command.groupId)
-        val group = snapshot.rehydrateGroup(command.groupId, streamId)
-        if (group.revision != command.expectedRevision) {
-            throw GroupVersionMismatchException(group.id)
-        }
+        val stream = loadEvents.load(streamId) ?: throw GroupNotFoundException(command.groupId)
 
+        val group = stream.rehydrateGroup(command.groupId, command.expectedRevision)
         group.changeSettlementCurrency(command.settlementCurrency)
         val events = group.drainPendingEvents()
 
@@ -64,10 +61,6 @@ internal class ChangeSettlementCurrency(
             return
         }
 
-        commit(streamId, group, events)
-    }
-
-    private fun commit(streamId: StreamId, group: Group, events: List<GroupEvent>) {
         val recordedAt = clock.instant()
         val batch = events.map { event -> PendingEvent(EventId.random(), recordedAt, event) }
         val appended = tx.execute { status ->
@@ -83,29 +76,26 @@ internal class ChangeSettlementCurrency(
                 }
             }
         }
-        if (!appended) throw GroupVersionMismatchException(group.id)
-    }
-}
-
-private fun EventStream.rehydrateGroup(groupId: GroupId, expectedStreamId: StreamId): Group {
-    check(streamId == expectedStreamId) {
-        "Expected Group stream ${expectedStreamId.value}, got ${streamId.value}"
-    }
-    val facts = events.map { event ->
-        val payload = event.payload
-        check(payload is GroupEvent) {
-            "Expected Group event in stream ${streamId.value}, sequence ${event.sequence}, event ${event.eventId.value}"
+        if (!appended) {
+            throw GroupVersionMismatchException(group.id)
         }
-        payload
     }
-    return try {
-        Group.rehydrate(groupId, revision, facts)
-    } catch (failure: GroupReplayException) {
-        val event = events[(failure.sequence - 1).toInt()]
-        throw IllegalStateException(
-            "Invalid Group history in stream ${streamId.value}, sequence ${event.sequence}, " +
-                "event ${event.eventId.value}",
-            failure,
-        )
+
+    private fun EventStream.rehydrateGroup(groupId: GroupId, expectedRevision: StreamRevision): Group {
+        val facts = events.map { event -> event.payload as GroupEvent }
+        return try {
+            val group = Group.rehydrate(groupId, revision, facts)
+            if (group.revision != expectedRevision) {
+                throw GroupVersionMismatchException(group.id)
+            }
+            group
+        } catch (failure: GroupReplayException) {
+            val event = events[(failure.sequence - 1).toInt()]
+            throw IllegalStateException(
+                "Invalid Group history in stream ${streamId.value}, sequence ${event.sequence}, " +
+                    "event ${event.eventId.value}",
+                failure,
+            )
+        }
     }
 }
