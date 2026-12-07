@@ -13,6 +13,8 @@ class ProblemDocumentationMvcTest :
         val pages = mapOf(
             "invalid-request" to "# Invalid Request (400)",
             "group-not-found" to "# Group Not Found (404)",
+            "group-version-mismatch" to "# Group Version Mismatch (412)",
+            "precondition-required" to "# Precondition Required (428)",
             "invalid-group" to "# Invalid Group (422)",
             "internal-error" to "# Internal Server Error (500)",
         )

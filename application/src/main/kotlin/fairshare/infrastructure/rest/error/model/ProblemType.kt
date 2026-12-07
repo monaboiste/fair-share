@@ -1,6 +1,7 @@
 package fairshare.infrastructure.rest.error.model
 
 import fairshare.application.groups.GroupNotFoundException
+import fairshare.application.groups.GroupVersionMismatchException
 import org.springframework.http.HttpStatus
 
 internal enum class ProblemType(
@@ -23,6 +24,20 @@ internal enum class ProblemType(
         "Group not found",
         GroupNotFoundException.ERROR_CODE,
         "The Group was not found.",
+    ),
+    GROUP_VERSION_MISMATCH(
+        "/problems/group-version-mismatch",
+        HttpStatus.PRECONDITION_FAILED,
+        "Group version mismatch",
+        GroupVersionMismatchException.ERROR_CODE,
+        "The Group revision does not match. Refresh the Group before resubmitting.",
+    ),
+    PRECONDITION_REQUIRED(
+        "/problems/precondition-required",
+        HttpStatus.PRECONDITION_REQUIRED,
+        "Precondition required",
+        "error.validation.precondition-required",
+        "Supply the Group ETag in the If-Match header.",
     ),
     INVALID_GROUP(
         "/problems/invalid-group",

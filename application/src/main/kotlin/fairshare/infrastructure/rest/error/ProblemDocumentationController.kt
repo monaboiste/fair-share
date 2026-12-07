@@ -40,6 +40,29 @@ internal class ProblemDocumentationController : ProblemDocumentationApi {
         Use the Group's returned `Location` or check that the Group identifier was copied verbatim.
     """.trimIndent()
 
+    @GetMapping("/problems/group-version-mismatch", produces = [MediaType.TEXT_MARKDOWN_VALUE])
+    override fun groupVersionMismatch(): String = """
+        # Group Version Mismatch (412)
+
+        The supplied Group ETag does not match the addressed Group or its current revision.
+        This request did not commit any changes.
+
+        ## Resolution
+        Fetch the Group and inspect its current state. If the change is still appropriate, explicitly resubmit
+        it with the ETag returned by that GET.
+    """.trimIndent()
+
+    @GetMapping("/problems/precondition-required", produces = [MediaType.TEXT_MARKDOWN_VALUE])
+    override fun preconditionRequired(): String = """
+        # Precondition Required (428)
+
+        Updating an existing Group requires an `If-Match` header.
+
+        ## Resolution
+        Fetch the Group and send exactly one strong ETag from its GET response in `If-Match`.
+        Do not send a weak tag, wildcard, or list.
+    """.trimIndent()
+
     @GetMapping("/problems/invalid-group", produces = [MediaType.TEXT_MARKDOWN_VALUE])
     // language=markdown
     override fun invalidGroup(): String = """

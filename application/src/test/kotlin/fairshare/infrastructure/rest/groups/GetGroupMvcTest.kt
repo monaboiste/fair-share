@@ -1,13 +1,16 @@
 package fairshare.infrastructure.rest.groups
 
+import fairshare.config.GroupConfiguration.ChangeSettlementCurrencyConfig
 import fairshare.config.GroupConfiguration.EstablishGroupConfig
 import fairshare.config.GroupConfiguration.GetGroupConfig
 import fairshare.infrastructure.persistence.PersistenceConfiguration
 import fairshare.infrastructure.persistence.PersistenceTestConfiguration
 import fairshare.infrastructure.rest.config.RestMvcTestConfiguration
+import fairshare.infrastructure.rest.error.expectFieldError
 import fairshare.infrastructure.rest.error.expectProblem
 import io.kotest.core.extensions.ApplyExtension
 import io.kotest.core.spec.style.BehaviorSpec
+import io.kotest.datatest.withData
 import io.kotest.extensions.spring.SpringRootTestExtension
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -23,6 +26,7 @@ import org.springframework.test.util.JsonPathExpectationsHelper
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import java.time.Clock
 import java.time.Instant
@@ -31,7 +35,7 @@ import java.util.Locale
 import java.util.UUID
 
 @WebMvcTest(
-    controllers = [CreateGroupController::class, GetGroupController::class],
+    controllers = [CreateGroupController::class, GetGroupController::class, ChangeSettlementCurrencyController::class],
     properties = [
         "fair-share.rest.problem-origin=https://docs.example.org",
         "fair-share.persistence.sqlite.busy-timeout-millis=5000",
@@ -42,9 +46,11 @@ import java.util.UUID
     classes = [
         CreateGroupController::class,
         GetGroupController::class,
+        ChangeSettlementCurrencyController::class,
         RestMvcTestConfiguration::class,
         EstablishGroupConfig::class,
         GetGroupConfig::class,
+        ChangeSettlementCurrencyConfig::class,
         PersistenceConfiguration::class,
         PersistenceTestConfiguration::class,
         GetGroupMvcTest.Config::class,
@@ -96,6 +102,133 @@ class GetGroupMvcTest : BehaviorSpec() {
                         throwOnInvalidSequence = true,
                     )
                     JsonPathExpectationsHelper("$.displayName").assertValue(body, "\"Łódź\" \\ 🚀")
+                }
+            }
+        }
+
+        given("a Group with an escape-sensitive display name and its current validator") {
+            val creation = createGroup(
+                """{"displayName":"\"Łódź\" \\ \uD83D\uDE80\u0000\u001a\n\t","settlementCurrency":"PLN"}""",
+            )
+            val location = creation.getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
+            val before = readGroup(location)
+            val originalTag = before.getHeader(HttpHeaders.ETAG).shouldNotBeNull()
+
+            `when`("a caller keeps and then changes the Settlement currency") {
+                val unchanged = changeCurrency(location, originalTag, "PLN")
+                val changed = changeCurrency(location, originalTag, "EUR")
+                val after = readGroup(location)
+
+                then("PATCH and GET return identical bytes for both revisions") {
+                    unchanged.getHeader(HttpHeaders.ETAG) shouldBe originalTag
+                    unchanged.contentAsByteArray shouldBe before.contentAsByteArray
+                    val newTag = changed.getHeader(HttpHeaders.ETAG).shouldNotBeNull()
+                    (newTag == originalTag) shouldBe false
+                    after.getHeader(HttpHeaders.ETAG) shouldBe newTag
+                    changed.contentAsByteArray shouldBe after.contentAsByteArray
+                    JsonPathExpectationsHelper("$.settlementCurrency").assertValue(after.contentAsString, "EUR")
+                }
+            }
+        }
+
+        given("an established Group and a caller holding its first validator") {
+            val location = establishWeekendTrip().getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
+            val oldTag = getCurrentTag(location)
+            changeCurrency(location, oldTag, "EUR")
+
+            `when`("the caller submits the current currency using that older validator") {
+                val stale = requestCurrency(location, """{"settlementCurrency":"EUR"}""", oldTag)
+
+                then("the stale request is rejected and an explicit resubmission with a fresh validator succeeds") {
+                    stale.expectProblem(412, "group-version-mismatch")
+                        .andExpect { jsonPath("$.errors") { doesNotExist() } }
+
+                    val fresh = getCurrentTag(location)
+                    val changed = changeCurrency(location, fresh, "CHF")
+                    JsonPathExpectationsHelper("$.settlementCurrency").assertValue(changed.contentAsString, "CHF")
+                }
+            }
+        }
+
+        given("structurally invalid currency changes with a missing precondition and invalid path") {
+            withData(
+                nameFn = { it.first },
+                "empty body" to "",
+                "invalid JSON" to "{",
+                "missing currency" to """{}""",
+                "null currency" to """{"settlementCurrency":null}""",
+                "non-string currency" to """{"settlementCurrency":123}""",
+                "unknown field" to """{"settlementCurrency":"EUR","extra":true}""",
+            ) { (_, body) ->
+                requestCurrency("/groups/not-a-group", body).expectProblem(400, "invalid-request")
+            }
+        }
+
+        given("a structurally valid but unsupported currency and an invalid path") {
+            val body = """{"settlementCurrency":"ZZZ"}"""
+            val canonicalTag = initialGroupTag(UUID.randomUUID().toString())
+
+            `when`("no If-Match header is sent") {
+                val response = requestCurrency("/groups/not-a-group", body)
+
+                then("the missing precondition is reported before intrinsic validation") {
+                    response.expectProblem(428, "precondition-required").andExpect {
+                        header { string(HttpHeaders.CACHE_CONTROL, "no-store") }
+                        jsonPath("$.detail") { value("Supply the Group ETag in the If-Match header.") }
+                        jsonPath("$.errors") { doesNotExist() }
+                    }
+                }
+            }
+
+            withData(
+                nameFn = { it.first },
+                "blank" to listOf(""),
+                "wildcard" to listOf("*"),
+                "weak" to listOf("W/$canonicalTag"),
+                "unsupported version" to listOf(canonicalTag.replace("g2.", "g1.")),
+                "list" to listOf("$canonicalTag, $canonicalTag"),
+                "duplicate lines" to listOf(canonicalTag, canonicalTag),
+            ) { (_, headers) ->
+                requestCurrency("/groups/not-a-group", body, *headers.toTypedArray())
+                    .expectProblem(400, "invalid-request")
+            }
+
+            `when`("the caller supplies a supported strong Group validator") {
+                val response = requestCurrency("/groups/not-a-group", body, canonicalTag)
+
+                then("intrinsic validation reports the currency before the path or tag scope") {
+                    response.expectProblem(422, "invalid-group")
+                        .expectFieldError("#/settlementCurrency", "error.validation.unsupported-currency")
+                        .andExpect { jsonPath("$.errors[0].detail") { value("The currency is not supported.") } }
+                }
+            }
+        }
+
+        given("valid change inputs and a tag scoped to a different Group at revision one") {
+            val foreignTag = initialGroupTag(UUID.randomUUID().toString())
+            val body = """{"settlementCurrency":"EUR"}"""
+
+            withData(nameFn = { it.key }, invalidIdentifiers().entries) { (_, path) ->
+                requestCurrency("/groups/$path", body, foreignTag).expectGroupNotFound()
+            }
+
+            `when`("the addressed Group does not exist") {
+                val missing = UUID.randomUUID().toString()
+                val wrongScope = requestCurrency("/groups/$missing", body, foreignTag)
+                val rightScope = requestCurrency("/groups/$missing", body, initialGroupTag(missing))
+
+                then("tag scope is checked before looking up the Group") {
+                    wrongScope.expectProblem(412, "group-version-mismatch")
+                    rightScope.expectGroupNotFound()
+                }
+            }
+
+            `when`("the caller addresses an existing Group at the same numeric revision as the foreign tag") {
+                val location = establishWeekendTrip().getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
+                val response = requestCurrency(location, body, foreignTag)
+
+                then("the foreign tag never satisfies the precondition") {
+                    response.expectProblem(412, "group-version-mismatch")
                 }
             }
         }
@@ -230,9 +363,26 @@ class GetGroupMvcTest : BehaviorSpec() {
         .andExpect { status { isCreated() } }
         .andReturn().response
 
-    private fun getCurrentTag(location: String): String = mvc.get(location)
+    private fun readGroup(location: String): MockHttpServletResponse = mvc.get(location)
         .andExpect { status { isOk() } }
-        .andReturn().response.getHeader(HttpHeaders.ETAG).shouldNotBeNull()
+        .andReturn().response
+
+    private fun requestCurrency(location: String, body: String, vararg tags: String): ResultActionsDsl =
+        mvc.patch("$location/currency") {
+            contentType = MediaType.APPLICATION_JSON
+            content = body
+            if (tags.isNotEmpty()) header(HttpHeaders.IF_MATCH, *tags)
+            locale(Locale.ENGLISH)
+        }
+
+    private fun changeCurrency(location: String, etag: String, currency: String): MockHttpServletResponse =
+        requestCurrency(location, """{"settlementCurrency":"$currency"}""", etag).andExpect {
+            status { isOk() }
+            content { contentTypeCompatibleWith(MediaType.APPLICATION_JSON) }
+        }.andReturn().response
+
+    private fun getCurrentTag(location: String): String = readGroup(location)
+        .getHeader(HttpHeaders.ETAG).shouldNotBeNull()
 
     private fun ResultActionsDsl.expectNotModified(currentTag: String): ResultActionsDsl = andExpect {
         status { isNotModified() }

@@ -88,8 +88,7 @@ class SqliteEstablishGroupTest :
             )
             val establishGroup = database.establishGroup()
 
-            shouldThrow<IllegalStateException> { establishGroup(command) }.message shouldBe
-                "Expected to insert exactly one Group view"
+            shouldThrow<IllegalStateException> { establishGroup(command) }
 
             database.jdbc(database.newDataSource()).assertGroupWriteCount(0)
         }

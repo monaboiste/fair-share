@@ -1,6 +1,8 @@
 package fairshare.config
 
 import fairshare.application.events.commands.AppendEvents
+import fairshare.application.events.commands.LoadEvents
+import fairshare.application.groups.commands.ChangeSettlementCurrency
 import fairshare.application.groups.commands.EstablishGroup
 import fairshare.application.groups.commands.GroupReadModelProjector
 import fairshare.application.groups.queries.GetGroup
@@ -13,7 +15,11 @@ import java.time.Clock
 
 /** Imports the Group use cases. The importing application supplies the ports, transaction template, and clock. */
 @Configuration(proxyBeanMethods = false)
-@Import(GroupConfiguration.EstablishGroupConfig::class, GroupConfiguration.GetGroupConfig::class)
+@Import(
+    GroupConfiguration.EstablishGroupConfig::class,
+    GroupConfiguration.GetGroupConfig::class,
+    GroupConfiguration.ChangeSettlementCurrencyConfig::class,
+)
 internal class GroupConfiguration {
 
     /** Spring wiring for the Group establishment use case. */
@@ -27,6 +33,18 @@ internal class GroupConfiguration {
             transactions: TransactionTemplate,
             clock: Clock,
         ): EstablishGroup = EstablishGroup(appendEvents, projector, transactions, clock)
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    internal class ChangeSettlementCurrencyConfig {
+        @Bean
+        internal fun changeSettlementCurrency(
+            loadEvents: LoadEvents,
+            appendEvents: AppendEvents,
+            projector: GroupReadModelProjector,
+            transactions: TransactionTemplate,
+            clock: Clock,
+        ): ChangeSettlementCurrency = ChangeSettlementCurrency(loadEvents, appendEvents, projector, transactions, clock)
     }
 
     /** Spring wiring for the Group retrieval use case. */

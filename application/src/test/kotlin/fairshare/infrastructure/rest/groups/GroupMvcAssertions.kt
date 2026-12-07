@@ -20,6 +20,7 @@ internal fun ResultActionsDsl.expectGroupSnapshot(
         isEmpty()
     }
     jsonPath("$.revision") { doesNotExist() }
+    jsonPath("$.settlementCurrencyLocked") { doesNotExist() }
 }
 
 internal fun ResultActionsDsl.expectInitialGroupTag(groupId: String): ResultActionsDsl = andExpect {
