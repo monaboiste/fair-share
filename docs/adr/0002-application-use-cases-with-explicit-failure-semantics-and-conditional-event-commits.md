@@ -14,12 +14,11 @@ Delegate business operations and event generation to the domain aggregate as spe
 [ADR 0001](0001-immutable-event-sourced-aggregates-with-explicit-reconstruction.md). Commands return operation-specific
 outcomes: `EstablishGroup` returns the new `GroupId`, not a representation, and `ChangeSettlementCurrency` returns
 `Unit`. Queries return dedicated read models. Use cases return success directly and preserve semantic, typed domain
-exceptions for expected business rule violations.
-Expected application failures also use semantic exceptions with structured reasons and stable identifiers. This avoids
-repeating outcome variants in each use case, at the cost of documenting and testing exceptions rather than enforcing
-exhaustive handling in Kotlin. Queries propagate technical port failures unchanged; writes follow the transaction
-failure semantics below. Confirmed non-commit and unknown commit outcomes are distinct, and neither triggers automatic
-recovery. HTTP translation stays in the adapter.
+exceptions for expected business rule violations. Expected application failures also use semantic exceptions with
+structured reasons and stable identifiers. This avoids repeating outcome variants in each use case, at the cost of
+documenting and testing exceptions rather than enforcing exhaustive handling in Kotlin. Queries propagate technical port
+failures unchanged; writes follow the transaction failure semantics below. Confirmed non-commit and unknown commit
+outcomes are distinct, and neither triggers automatic recovery. HTTP translation stays in the adapter.
 
 Use `StreamRevision` across domain, application, and infrastructure. `INITIAL` denotes a stream not yet created and is
 not a valid existing-Group precondition. An existing-Group write rehydrates the aggregate from one stream snapshot
