@@ -65,20 +65,18 @@ internal class ChangeSettlementCurrency(
         val streamId = StreamId(group.id.value)
         val recordedAt = clock.instant()
         val batch = events.map { event -> PendingEvent(EventId.random(), recordedAt, event) }
-        val appended = tx.execute { status ->
+
+        val committed: Unit? = tx.execute { status ->
             when (val append = appendEvents.append(streamId, group.revision, batch)) {
-                is AppendResult.Appended -> {
-                    projector.project(group.id, append.revision, events)
-                    true
-                }
+                is AppendResult.Appended -> projector.project(group.id, append.revision, events)
 
                 AppendResult.RevisionMismatch -> {
                     status.setRollbackOnly()
-                    false
+                    null
                 }
             }
         }
-        if (!appended) {
+        if (committed == null) {
             throw GroupVersionMismatchException(group.id)
         }
     }
@@ -86,7 +84,13 @@ internal class ChangeSettlementCurrency(
     private fun loadVerifiedGroup(groupId: GroupId): Group {
         val streamId = StreamId(groupId.value)
         val stream = loadEvents.load(streamId) ?: throw GroupNotFoundException(groupId)
-        val facts = stream.events.map { event -> event.payload as GroupEvent }
+        val facts = stream.events.map { event ->
+            val payload = event.payload
+            check(payload is GroupEvent) {
+                "Unexpected event ${payload.javaClass.simpleName} found in the stream $streamId"
+            }
+            payload
+        }
         return Group.rehydrate(groupId, stream.revision, facts)
     }
 }
