@@ -167,12 +167,12 @@ class GetGroupMvcTest : BehaviorSpec() {
             }
         }
 
-        given("a structurally valid but unsupported currency and an invalid path") {
+        given("a valid Group path and a structurally valid but unsupported currency") {
+            val location = "/groups/${UUID.randomUUID()}"
             val body = """{"settlementCurrency":"ZZZ"}"""
-            val canonicalTag = initialGroupTag(UUID.randomUUID().toString())
 
             `when`("no If-Match header is sent") {
-                val response = requestCurrency("/groups/not-a-group", body)
+                val response = requestCurrency(location, body)
 
                 then("the missing precondition is reported before intrinsic validation") {
                     response.expectProblem(428, "precondition-required").andExpect {
@@ -182,6 +182,11 @@ class GetGroupMvcTest : BehaviorSpec() {
                     }
                 }
             }
+        }
+
+        given("a structurally valid but unsupported currency and an invalid path") {
+            val body = """{"settlementCurrency":"ZZZ"}"""
+            val canonicalTag = initialGroupTag(UUID.randomUUID().toString())
 
             withData(
                 nameFn = { it.first },
