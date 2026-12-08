@@ -3,6 +3,7 @@ package fairshare.infrastructure.rest.groups
 import fairshare.application.groups.GroupVersionMismatchException
 import fairshare.application.groups.commands.ChangeSettlementCurrency
 import fairshare.application.groups.commands.ChangeSettlementCurrencyCommand
+import fairshare.domain.groups.GroupId
 import fairshare.infrastructure.rest.error.RequestProblemException
 import fairshare.infrastructure.rest.error.model.ProblemType
 import fairshare.infrastructure.rest.groups.api.ChangeSettlementCurrencyApi
@@ -14,21 +15,14 @@ import org.springframework.web.context.request.WebRequest
 @RestController
 internal class ChangeSettlementCurrencyController(private val changeCurrency: ChangeSettlementCurrency) :
     ChangeSettlementCurrencyApi {
-    private val groupIdConverter = GroupIdConverter()
-
-    override fun change(request: ChangeSettlementCurrencyRequest, groupId: String, webRequest: WebRequest) {
+    override fun change(request: ChangeSettlementCurrencyRequest, groupId: GroupId, webRequest: WebRequest) {
         val tag = webRequest.requireGroupTag()
+        if (tag.groupId != groupId) {
+            throw GroupVersionMismatchException(groupId)
+        }
         val currency = request.toCurrency()
-        val id = try {
-            groupIdConverter.convert(groupId)
-        } catch (_: IllegalArgumentException) {
-            throw RequestProblemException(ProblemType.GROUP_NOT_FOUND)
-        }
-        if (tag.groupId != id) {
-            throw GroupVersionMismatchException(id)
-        }
 
-        changeCurrency(ChangeSettlementCurrencyCommand(id, tag.revision, currency))
+        changeCurrency(ChangeSettlementCurrencyCommand(groupId, tag.revision, currency))
     }
 
     // TODO(MSZ)
