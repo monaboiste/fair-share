@@ -1,5 +1,6 @@
 package fairshare.infrastructure.rest.groups.api
 
+import fairshare.domain.groups.GroupId
 import fairshare.infrastructure.rest.groups.model.ChangeSettlementCurrencyRequest
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
@@ -18,7 +19,7 @@ internal interface ChangeSettlementCurrencyApi {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun change(
         @Valid @RequestBody request: ChangeSettlementCurrencyRequest,
-        @PathVariable("groupId") groupId: String,
+        @PathVariable("groupId") groupId: GroupId,
         webRequest: WebRequest,
     )
 }
