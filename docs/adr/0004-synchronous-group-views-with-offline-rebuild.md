@@ -7,11 +7,11 @@ an extra write in every Group event commit and a recovery procedure for derived 
 
 ## Commands and queries
 
-- Keep `LoadEvents` command-side. For existing Groups, application validates the stream identity and event types and
-  rehydrates the aggregate before checking the precondition and invoking a business operation. The aggregate applies and
-  records the facts it raises. Application drains those facts and prepares their metadata before starting the write
-  transaction. Replay validates recorded facts and historical consistency, not current command acceptance rules. Never
-  run Pricing during replay.
+- Keep `LoadEvents` command-side. For existing Groups, application reconstructs the aggregate as specified in
+  [ADR 0001](0001-immutable-event-sourced-aggregates-with-explicit-reconstruction.md) before checking the precondition
+  and invoking a business operation. The aggregate applies and records the facts it raises. Application drains those
+  facts and prepares their metadata before starting the write transaction. Replay validates recorded facts and
+  historical consistency, not current command acceptance rules. Never run Pricing during replay.
 - Each command use case uses Spring's `TransactionTemplate` directly as specified in
   [ADR 0002](0002-application-use-cases-with-explicit-failure-semantics-and-conditional-event-commits.md). It calls
   `AppendEvents` first and calls `GroupReadModelProjector` only after a successful append, in the same writable
@@ -26,7 +26,7 @@ an extra write in every Group event commit and a recovery procedure for derived 
 - Commands return independent outcomes without reloading the projection. SQLite materializes the Group representation as
   valid JSON text during projection. `GroupView` carries that document alongside the Group ID and positive stream
   revision. GET returns the stored JSON unchanged without revalidating its fields against domain rules. REST derives the
-  ETag from the separate metadata. See [ADR 0005](0005-group-revision-etags-and-no-op-writes.md) for HTTP semantics.
+  ETag from the revision. See [ADR 0005](0005-group-revision-etags-and-no-op-writes.md) for HTTP semantics.
 - SQLite reads the view and checks stream-header existence and revision in the same SQL statement. Neither present means
   not found; one present or different revisions means internal consistency failure. Reject ambient transactions for
   normal query loads so an earlier snapshot cannot be reused. A read racing a commit sees one complete old or new state;

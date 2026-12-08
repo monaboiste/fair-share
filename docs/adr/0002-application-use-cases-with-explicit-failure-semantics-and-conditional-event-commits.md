@@ -12,8 +12,9 @@ alongside `AppendEvents` and `AppendResult`.
 
 Delegate business operations and event generation to the domain aggregate as specified in
 [ADR 0001](0001-immutable-event-sourced-aggregates-with-explicit-reconstruction.md). Commands return operation-specific
-outcomes: `EstablishGroup` returns the new `GroupId`, not a representation. Queries return dedicated read models. Use
-cases return success directly and preserve semantic, typed domain exceptions for expected business rule violations.
+outcomes: `EstablishGroup` returns the new `GroupId`, not a representation, and `ChangeSettlementCurrency` returns
+`Unit`. Queries return dedicated read models. Use cases return success directly and preserve semantic, typed domain
+exceptions for expected business rule violations.
 Expected application failures also use semantic exceptions with structured reasons and stable identifiers. This avoids
 repeating outcome variants in each use case, at the cost of documenting and testing exceptions rather than enforcing
 exhaustive handling in Kotlin. Queries propagate technical port failures unchanged; writes follow the transaction
