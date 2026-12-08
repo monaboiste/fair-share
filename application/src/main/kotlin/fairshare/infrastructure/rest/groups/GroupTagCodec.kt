@@ -11,7 +11,7 @@ internal object GroupTagCodec {
         return "\"$VERSION.${revision.value}\""
     }
 
-    fun decode(tag: String): StreamRevision? = format.matchEntire(tag)
+    fun decode(tag: String): StreamRevision? = format.matchEntire(tag.trim(' ', '\t'))
         ?.groupValues?.get(1)
         ?.toLongOrNull()
         ?.let(::StreamRevision)

@@ -20,6 +20,10 @@ class GroupTagCodecTest :
             shouldThrow<IllegalArgumentException> { GroupTagCodec.encode(StreamRevision.INITIAL) }
         }
 
+        expect("spaces and tabs around a tag do not affect its revision") {
+            GroupTagCodec.decode(" \t\"g1.1\"\t ") shouldBe StreamRevision(1)
+        }
+
         expect("only one standalone strong supported Group tag is recognized") {
             val tag = GroupTagCodec.encode(StreamRevision(1))
             val unsupportedTags = listOf(
@@ -28,8 +32,8 @@ class GroupTagCodecTest :
                 "*",
                 "W/$tag",
                 "$tag, $tag",
-                " $tag",
-                "$tag ",
+                "\n$tag",
+                "$tag\r",
             )
 
             unsupportedTags.forEach { GroupTagCodec.decode(it) shouldBe null }
