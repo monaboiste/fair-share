@@ -88,6 +88,9 @@ sufficient unless another applicable instruction requires more.
   agent instructions.
 - Avoid duplicating information already documented elsewhere.
 - Update README.md only when the developer setup or workflow changes.
+- Use ubiquitous language consistently, following natural English capitalization. Do not capitalize domain terms merely
+  because they belong to the domain model. This applies to documentation, test names, comments, KDoc, log messages, and
+  error messages. Preserve capitalization when referring to actual code identifiers or when required by grammar.
 
 ## Issue tracker
 
