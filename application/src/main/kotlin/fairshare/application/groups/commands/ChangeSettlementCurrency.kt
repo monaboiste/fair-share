@@ -50,7 +50,7 @@ internal class ChangeSettlementCurrency(
     operator fun invoke(command: ChangeSettlementCurrencyCommand) {
         rejectAmbientTransaction()
 
-        val group = loadGroup(command.groupId)
+        val group = loadVerifiedGroup(command.groupId)
         if (group.revision != command.expectedRevision) {
             throw GroupVersionMismatchException(group.id)
         }
@@ -83,7 +83,7 @@ internal class ChangeSettlementCurrency(
         }
     }
 
-    private fun loadGroup(groupId: GroupId): Group {
+    private fun loadVerifiedGroup(groupId: GroupId): Group {
         val streamId = StreamId(groupId.value)
         val stream = loadEvents.load(streamId) ?: throw GroupNotFoundException(groupId)
         check(stream.streamId == streamId) {

@@ -15,6 +15,7 @@ import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.context.request.WebRequest
@@ -31,22 +32,11 @@ internal class ChangeSettlementCurrencyController(private val changeCurrency: Ch
     override fun change(
         @Valid @RequestBody request: ChangeSettlementCurrencyRequest,
         @PathVariable("groupId") groupId: GroupId,
-        webRequest: WebRequest,
+        @RequestHeader(HttpHeaders.IF_MATCH) ifMatch: String,
     ) {
-        val tag = webRequest.requireGroupTag()
-        if (tag.groupId != groupId) {
-            throw GroupVersionMismatchException(groupId)
-        }
+        // TODO: use InvalidInputException?
+        val tag = GroupTagCodec.decode(ifMatch) ?: throw GroupVersionMismatchException(groupId)
         val currency = request.toCurrency()
-
         changeCurrency(ChangeSettlementCurrencyCommand(groupId, tag.revision, currency))
-    }
-
-    // TODO(MSZ)
-    private fun WebRequest.requireGroupTag(): GroupTag {
-        val values = getHeaderValues(HttpHeaders.IF_MATCH)
-            ?: throw RequestProblemException(ProblemType.PRECONDITION_REQUIRED)
-        return values.singleOrNull()?.let { GroupTagCodec.decode(it.trim(' ', '\t')) }
-            ?: throw RequestProblemException(ProblemType.INVALID_REQUEST)
     }
 }
