@@ -32,7 +32,7 @@ internal class ChangeSettlementCurrencyController(private val changeCurrency: Ch
         @PathVariable("groupId") groupId: GroupId,
         @RequestHeader(HttpHeaders.IF_MATCH) ifMatch: String,
     ) {
-        val revision = GroupTagCodec.decode(ifMatch.trim(' ', '\t'))
+        val revision = GroupTagCodec.decode(ifMatch)
             ?: throw RequestProblemException(ProblemType.INVALID_REQUEST)
         val currency = request.toCurrency()
         changeCurrency(ChangeSettlementCurrencyCommand(groupId, revision, currency))
