@@ -7,17 +7,12 @@ import fairshare.domain.groups.DisplayName
 import fairshare.domain.money.Currency
 import fairshare.infrastructure.rest.error.requestInput
 import jakarta.validation.constraints.NotNull
-import jakarta.validation.constraints.Pattern
-
-internal const val UNICODE_SCALARS = "[^\\uD800-\\uDFFF]*"
 
 internal class CreateGroupRequest(
     @field:NotNull
-    @field:Pattern(regexp = UNICODE_SCALARS)
     @param:JsonSetter(nulls = Nulls.FAIL)
     private val displayName: String? = null,
     @field:NotNull
-    @field:Pattern(regexp = UNICODE_SCALARS)
     @param:JsonSetter(nulls = Nulls.FAIL)
     private val settlementCurrency: String? = null,
 ) {

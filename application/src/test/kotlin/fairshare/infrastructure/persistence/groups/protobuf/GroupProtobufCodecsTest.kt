@@ -52,11 +52,6 @@ class GroupProtobufCodecsTest :
             groupEventCodec.decode(groupEventCodec.encode(event)) shouldBe event
         }
 
-        expect("encoding refuses an unpaired UTF-16 surrogate instead of changing the display name") {
-            val event = GroupEstablished(DisplayName("crew \uD800"), Currency("EUR"))
-            shouldThrow<IllegalArgumentException> { groupEventCodec.encode(event) }
-        }
-
         expect("an unrecognized domain event cannot be encoded") {
             shouldThrow<IllegalArgumentException> { groupEventCodec.encode(object : DomainEvent {}) }
         }

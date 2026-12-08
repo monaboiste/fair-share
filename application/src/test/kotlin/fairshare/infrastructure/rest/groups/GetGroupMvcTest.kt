@@ -200,6 +200,21 @@ class GetGroupMvcTest : BehaviorSpec() {
             }
         }
 
+        given("a change with an escaped unpaired surrogate in the settlement currency") {
+            val location = "/groups/${UUID.randomUUID()}"
+            val body = """{"settlementCurrency":"PL\uD800"}"""
+
+            `when`("the request is submitted with a valid revision") {
+                val response = requestCurrency(location, body, INITIAL_GROUP_TAG)
+
+                then("the currency is reported as unsupported") {
+                    response.expectProblem(422, "invalid-group")
+                        .expectFieldError("#/settlementCurrency", "error.validation.unsupported-currency")
+                        .andExpect { jsonPath("$.errors[0].detail") { value("The currency is not supported.") } }
+                }
+            }
+        }
+
         given("a structurally valid but unsupported currency and an invalid path") {
             val body = """{"settlementCurrency":"ZZZ"}"""
 

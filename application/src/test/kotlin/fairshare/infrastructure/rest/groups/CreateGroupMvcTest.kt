@@ -137,6 +137,45 @@ class CreateGroupMvcTest : BehaviorSpec() {
             }
         }
 
+        given("a group creation request with an escaped unpaired surrogate in the display name") {
+            val body = """{"displayName":"Trip \uD800","settlementCurrency":"PLN"}"""
+
+            `when`("the request is submitted") {
+                val response = mvc.post("/groups") {
+                    contentType = MediaType.APPLICATION_JSON
+                    content = body
+                    locale(Locale.ENGLISH)
+                }
+
+                then("the display name is reported as an invalid domain value") {
+                    response.expectProblem(422, "invalid-group")
+                        .expectFieldError("#/displayName", "error.validation.invalid-display-name")
+                        .andExpect {
+                            jsonPath("$.errors[0].detail") {
+                                value("The display name must contain valid Unicode text.")
+                            }
+                        }
+                }
+            }
+        }
+
+        given("a group creation request with an escaped unpaired surrogate in the settlement currency") {
+            val body = """{"displayName":"Weekend trip","settlementCurrency":"PL\uD800"}"""
+
+            `when`("the request is submitted") {
+                val response = mvc.post("/groups") {
+                    contentType = MediaType.APPLICATION_JSON
+                    content = body
+                }
+
+                then("the currency is reported as unsupported without echoing the rejected value") {
+                    response.expectProblem(422, "invalid-group")
+                        .expectFieldError("#/settlementCurrency", "error.validation.unsupported-currency")
+                        .andExpect { content { string(not(containsString("PL\\uD800"))) } }
+                }
+            }
+        }
+
         given("an unsupported currency, a Canadian French locale, and an untrusted request Host") {
             val rejectedValue = "private rejected input"
             val body = """{"displayName":"Weekend trip","settlementCurrency":"$rejectedValue"}"""
@@ -203,12 +242,6 @@ private fun invalidRequestCases() = listOf(
         """{"displayName":42,$VALID_CURRENCY}""",
         "#/displayName",
         INVALID_TYPE,
-    ),
-    InvalidRequestCase(
-        "display name contains an unpaired surrogate",
-        """{"displayName":"Trip \uD800",$VALID_CURRENCY}""",
-        "#/displayName",
-        "error.validation.invalid-value",
     ),
     InvalidRequestCase(
         "currency is a boolean",
