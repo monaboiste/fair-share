@@ -4,7 +4,16 @@ internal object SqliteGroupQueries {
     // language=sqlite
     const val INSERT = """
         INSERT INTO group_view (group_id, revision, data)
-        VALUES (:groupId, :revision, :data)
+        VALUES (
+            :groupId,
+            :revision,
+            json_object(
+                'groupId', :groupId,
+                'displayName', :displayName,
+                'settlementCurrency', :settlementCurrency,
+                'participants', json_array()
+            )
+        )
     """
 
     // language=sqlite
