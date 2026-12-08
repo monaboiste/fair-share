@@ -86,18 +86,7 @@ internal class ChangeSettlementCurrency(
     private fun loadVerifiedGroup(groupId: GroupId): Group {
         val streamId = StreamId(groupId.value)
         val stream = loadEvents.load(streamId) ?: throw GroupNotFoundException(groupId)
-        check(stream.streamId == streamId) {
-            "Expected Group stream ${streamId.value}, got ${stream.streamId.value}"
-        }
-
-        val facts = stream.events.map { event ->
-            val payload = event.payload
-            check(payload is GroupEvent) {
-                "Expected Group event in stream ${streamId.value}, sequence ${event.sequence}, " +
-                    "event ${event.eventId.value}"
-            }
-            payload
-        }
+        val facts = stream.events.map { event -> event.payload as GroupEvent }
         return Group.rehydrate(groupId, stream.revision, facts)
     }
 }
