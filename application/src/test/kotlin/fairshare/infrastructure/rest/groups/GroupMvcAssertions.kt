@@ -4,7 +4,6 @@ import org.hamcrest.Matchers.containsString
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.ResultActionsDsl
-import kotlin.io.encoding.Base64
 
 internal fun ResultActionsDsl.expectGroupSnapshot(
     groupId: String,
@@ -23,13 +22,10 @@ internal fun ResultActionsDsl.expectGroupSnapshot(
     jsonPath("$.settlementCurrencyLocked") { doesNotExist() }
 }
 
-internal fun ResultActionsDsl.expectInitialGroupTag(groupId: String): ResultActionsDsl = andExpect {
-    header { string(HttpHeaders.ETAG, initialGroupTag(groupId)) }
-}
+internal const val INITIAL_GROUP_TAG = "\"g1.1\""
 
-internal fun initialGroupTag(groupId: String, version: String = "g2"): String {
-    val encodedId = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(groupId.encodeToByteArray())
-    return "\"$version.$encodedId.1\""
+internal fun ResultActionsDsl.expectInitialGroupTag(): ResultActionsDsl = andExpect {
+    header { string(HttpHeaders.ETAG, INITIAL_GROUP_TAG) }
 }
 
 internal fun ResultActionsDsl.expectPrivateRevalidation(): ResultActionsDsl = andExpect {

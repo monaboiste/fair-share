@@ -15,7 +15,7 @@ internal class GetGroupController(private val getGroup: GetGroup) : GetGroupApi 
         return ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_JSON)
             .cacheControl(CacheControl.noCache().cachePrivate())
-            .eTag(GroupTagCodec.encode(view.groupId, view.revision))
+            .eTag(GroupTagCodec.encode(view.revision))
             .body(view.data)
     }
 }
