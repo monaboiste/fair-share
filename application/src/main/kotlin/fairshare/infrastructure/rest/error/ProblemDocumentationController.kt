@@ -76,7 +76,8 @@ internal class ProblemDocumentationController : ProblemDocumentationApi {
         ## Resolution
         Use the `errors` pointers and codes to correct the indicated fields before resubmitting:
 
-        * `error.validation.blank-display-name`: Supply a nonblank Group display name.
+        * `error.validation.blank-display-name`: Supply a nonblank group display name.
+        * `error.validation.invalid-display-name`: Supply a display name containing valid Unicode text.
         * `error.validation.unsupported-currency`: Supply a supported uppercase ISO 4217 Settlement currency.
     """.trimIndent()
 

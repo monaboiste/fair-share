@@ -6,7 +6,6 @@ import fairshare.domain.money.Currency
 import fairshare.infrastructure.persistence.events.EncodedEvent
 import fairshare.infrastructure.persistence.events.protobuf.ProtoEventTypeCodec
 import fairshare.infrastructure.persistence.events.protobuf.requireNoUnknownFields
-import fairshare.infrastructure.persistence.events.protobuf.requireValidUtf8
 import fairshare.infrastructure.persistence.groups.protobuf.generated.GroupEstablishedV1
 
 internal object ProtoGroupEstablishedCodec : ProtoEventTypeCodec<GroupEstablished>() {
@@ -15,7 +14,7 @@ internal object ProtoGroupEstablishedCodec : ProtoEventTypeCodec<GroupEstablishe
 
     override fun encode(event: GroupEstablished): EncodedEvent {
         val payload = GroupEstablishedV1.newBuilder()
-            .setDisplayName(event.displayName.value.requireValidUtf8())
+            .setDisplayName(event.displayName.value)
             .setSettlementCurrency(event.settlementCurrency.code)
             .build()
         return EncodedEvent(eventType, 1, payload.toByteArray())

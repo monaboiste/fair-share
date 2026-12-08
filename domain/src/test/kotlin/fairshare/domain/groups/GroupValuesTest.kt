@@ -20,4 +20,16 @@ class GroupValuesTest :
             shouldThrow<InvalidInputException> { DisplayName(" \t\n") }.code shouldBe
                 ValidationErrorCode.BLANK_DISPLAY_NAME
         }
+
+        expect("a display name cannot contain an unpaired surrogate") {
+            for (name in listOf("Trip \uD800", "Trip \uDC00")) {
+                shouldThrow<InvalidInputException> { DisplayName(name) }.code shouldBe
+                    ValidationErrorCode.INVALID_DISPLAY_NAME
+            }
+        }
+
+        expect("a display name preserves its exact text including supplementary characters") {
+            val name = "  Łódź 🚀  "
+            DisplayName(name).value shouldBe name
+        }
     })

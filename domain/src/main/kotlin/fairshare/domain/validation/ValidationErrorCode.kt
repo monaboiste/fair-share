@@ -8,6 +8,9 @@ public enum class ValidationErrorCode(
     /** A display name contains no non-whitespace characters. */
     BLANK_DISPLAY_NAME("error.validation.blank-display-name"),
 
+    /** A display name contains an unpaired surrogate. */
+    INVALID_DISPLAY_NAME("error.validation.invalid-display-name"),
+
     /** Currency code is unknown, malformed, or has no defined minor units. */
     UNSUPPORTED_CURRENCY("error.validation.unsupported-currency"),
 
