@@ -18,6 +18,7 @@ import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.MethodArgumentNotValidException
+import org.springframework.web.bind.MissingRequestHeaderException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RestControllerAdvice
@@ -140,9 +141,17 @@ internal class RestExceptionHandler(
         request: WebRequest,
     ): ResponseEntity<Any>? {
         val responseBody = when (statusCode) {
-            HttpStatus.BAD_REQUEST -> (body as? ProblemDetail)
-                ?.takeIf { it.type == problemOrigin.resolve(ProblemType.INVALID_REQUEST.path) }
-                ?: problems.problem(ProblemType.INVALID_REQUEST, request.locale)
+            HttpStatus.BAD_REQUEST -> {
+                if (ex is MissingRequestHeaderException &&
+                    ex.headerName.equals(HttpHeaders.IF_MATCH, ignoreCase = true) &&
+                    !ex.isMissingAfterConversion
+                ) {
+                    return requestProblem(ex, ProblemType.PRECONDITION_REQUIRED, request)
+                }
+                (body as? ProblemDetail)
+                    ?.takeIf { it.type == problemOrigin.resolve(ProblemType.INVALID_REQUEST.path) }
+                    ?: problems.problem(ProblemType.INVALID_REQUEST, request.locale)
+            }
 
             HttpStatus.INTERNAL_SERVER_ERROR -> {
                 log.error("Unexpected REST failure", ex)

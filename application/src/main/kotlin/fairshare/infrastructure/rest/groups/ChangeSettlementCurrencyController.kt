@@ -9,6 +9,7 @@ import fairshare.infrastructure.rest.error.model.ProblemType
 import fairshare.infrastructure.rest.groups.api.ChangeSettlementCurrencyApi
 import fairshare.infrastructure.rest.groups.model.ChangeSettlementCurrencyRequest
 import jakarta.validation.Valid
+import jakarta.validation.constraints.NotBlank
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -32,7 +33,7 @@ internal class ChangeSettlementCurrencyController(private val changeCurrency: Ch
     override fun change(
         @Valid @RequestBody request: ChangeSettlementCurrencyRequest,
         @PathVariable("groupId") groupId: GroupId,
-        @RequestHeader(HttpHeaders.IF_MATCH) ifMatch: String,
+        @NotBlank @RequestHeader(HttpHeaders.IF_MATCH) ifMatch: String,
     ) {
         // TODO: use InvalidInputException?
         val tag = GroupTagCodec.decode(ifMatch) ?: throw GroupVersionMismatchException(groupId)
