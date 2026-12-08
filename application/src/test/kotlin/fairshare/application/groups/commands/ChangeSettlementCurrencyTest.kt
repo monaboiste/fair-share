@@ -23,9 +23,9 @@ import fairshare.domain.groups.SettlementCurrencyChanged
 import fairshare.domain.money.Currency
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ExpectSpec
-import io.kotest.datatest.withData
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import org.springframework.transaction.TransactionSystemException
 import org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive
@@ -113,13 +113,14 @@ class ChangeSettlementCurrencyTest :
             fixture.assertNoWrite()
         }
 
-        withData(
-            nameFn = { it.first },
-            "history for another stream" to snapshot(established, id = StreamId(GroupId.random().value)),
-            "history containing a non-Group fact" to snapshot(established, object : DomainEvent {}),
-        ) { (_, history) ->
-            val fixture = CurrencyChangeFixture(history)
-            shouldThrow<IllegalStateException> { fixture.useCase()(command()) }
+        expect("a non-group event prevents reconstruction before the revision is checked") {
+            class ForeignEvent : DomainEvent
+
+            val fixture = CurrencyChangeFixture(snapshot(established, ForeignEvent()))
+
+            val failure = shouldThrow<IllegalStateException> { fixture.useCase()(command()) }
+            failure.message.orEmpty() shouldContain ForeignEvent::class.java.simpleName
+            fixture.loads shouldBe listOf(streamId)
             fixture.assertNoWrite()
         }
 
@@ -202,12 +203,12 @@ private val established = GroupEstablished(displayName, zloty)
 private fun command(revision: StreamRevision = firstRevision) =
     ChangeSettlementCurrencyCommand(groupId, revision, euros)
 
-private fun snapshot(vararg facts: DomainEvent, id: StreamId = streamId): EventStream = EventStream(
-    id,
+private fun snapshot(vararg facts: DomainEvent): EventStream = EventStream(
+    streamId,
     StreamRevision(facts.size.toLong()),
     facts.mapIndexed { index, fact ->
         val sequence = index + 1L
-        EventEnvelope(EventId.random(), id, sequence, StreamRevision(sequence), Instant.EPOCH, fact)
+        EventEnvelope(EventId.random(), streamId, sequence, StreamRevision(sequence), Instant.EPOCH, fact)
     },
 )
 

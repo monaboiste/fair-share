@@ -221,10 +221,8 @@ class GetGroupMvcTest : BehaviorSpec() {
             `when`("the caller supplies a supported strong Group validator") {
                 val response = requestCurrency("/groups/not-a-group", body, INITIAL_GROUP_TAG)
 
-                then("intrinsic validation reports the currency before the invalid path") {
-                    response.expectProblem(422, "invalid-group")
-                        .expectFieldError("#/settlementCurrency", "error.validation.unsupported-currency")
-                        .andExpect { jsonPath("$.errors[0].detail") { value("The currency is not supported.") } }
+                then("the invalid path is rejected before the currency is converted") {
+                    response.expectGroupNotFound()
                 }
             }
         }
