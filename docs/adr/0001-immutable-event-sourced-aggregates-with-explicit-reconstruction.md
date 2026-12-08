@@ -37,18 +37,20 @@ Setting the same Settlement currency is a no-op, even if changing it would be pr
 
 ## Explicit reconstruction
 
-`Group.rehydrate()` takes the verified Group ID, the stream's committed revision, and its ordered Group events. It
+`Group.rehydrate()` takes the Group ID, the stream's committed revision, and its ordered Group events. It
 requires a noninitial revision and a nonempty history that starts with exactly one `GroupEstablished` event. It replays
 through `applyEvent()` without generating pending events or metadata and rejects impossible transitions without
 returning partial state. Replay validates historical facts independently of current business rules: it does not invoke
 business operations, run Pricing, or recalculate financial facts.
 
-At the boundary, application handles a missing stream as Group not found for existing-Group writes. It verifies the
-stream ID mapping, relies on `EventStream` for structural validation, maps event envelopes in sequence order, and
-rejects foreign events. Application translates replay failures into internal consistency diagnostics with the stream
-identity, offending sequence, event ID and original cause where applicable. The domain reports an offending event's
-one-based position so application can identify its envelope without parsing messages. Keep diagnostics out of public
-responses. The offline rebuild uses the same reconstruction contract; `GetGroup` reads the derived view without
-reconstruction, as specified in [ADR 0004](0004-synchronous-group-views-with-offline-rebuild.md).
+Application handles a missing stream as Group not found for existing-Group writes. Rely on `LoadEvents` to return the
+requested stream and on `EventStream` for structural validation; do not repeat the stream identity check at the use-case
+boundary. Map the ordered event envelopes to Group facts using a checked Kotlin cast to `GroupEvent`. A foreign event
+is invalid history and the failed cast aborts reconstruction. No separate type check or exception translation is
+required in application. Let replay and cast failures propagate to the existing internal error handling and server
+logs; do not wrap them solely to add envelope metadata. Domain replay failures retain the offending event's one-based
+position and original cause. Keep diagnostics out of public responses. The offline rebuild uses the same reconstruction
+contract; `GetGroup` reads the derived view without reconstruction, as specified in
+[ADR 0004](0004-synchronous-group-views-with-offline-rebuild.md).
 
 Decision: [Event-sourced aggregate design](https://github.com/monaboiste/fair-share/issues/28).
