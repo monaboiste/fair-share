@@ -1,15 +1,15 @@
 # Use Group revision ETags and avoid writes for no-ops
 
 Keep HTTP validators in the REST adapter. One shared codec encodes only the positive `StreamRevision` with a
-representation version in a quoted strong ETag (`"g3.<revision>"`). The revision uses canonical positive decimal
+representation version in a quoted strong ETag (`"g1.<revision>"`). The revision uses canonical positive decimal
 notation. The resource URI identifies the Group; the ETag need not be unique across Groups. A tag from another Group
 with the same revision is intentionally indistinguishable and can satisfy the precondition. This removes Group ID
 encoding and scope checks without weakening optimistic concurrency control for the addressed Group.
 
 Clients echo tags verbatim; they are not credentials. The canonical encoding keeps tags stable across instances and
 restarts without keys or persisted tokens. Change the tag version if Group HTTP representation changes would otherwise
-make the same strong tag identify different representation data at the same revision. The revision-only format uses
-`g3`; previous `g1` and `g2` validators are unsupported.
+make the same strong tag identify different representation data at the same revision. The initial revision-only format
+uses `g1`.
 
 `POST /groups` returns `201 Created` with the Group ID and `Location`, without a representation or an ETag. Clients
 follow `Location` with GET to obtain the representation and its validator.
