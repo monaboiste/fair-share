@@ -45,7 +45,7 @@ internal class ProblemDocumentationController : ProblemDocumentationApi {
     override fun groupVersionMismatch(): String = """
         # Group Version Mismatch (412)
 
-        The supplied Group ETag does not match the addressed Group or its current revision.
+        The supplied ETag does not match the current revision of the addressed Group.
         This request did not commit any changes.
 
         ## Resolution
@@ -61,7 +61,8 @@ internal class ProblemDocumentationController : ProblemDocumentationApi {
         Updating an existing Group requires an `If-Match` header.
 
         ## Resolution
-        Fetch the Group and send exactly one strong ETag from its GET response in `If-Match`.
+        Fetch the Group and send exactly one strong ETag from its GET response in `If-Match`. Keep the ETag
+        with the Group URL it was fetched from.
         Do not send a weak tag, wildcard, or list.
     """.trimIndent()
 

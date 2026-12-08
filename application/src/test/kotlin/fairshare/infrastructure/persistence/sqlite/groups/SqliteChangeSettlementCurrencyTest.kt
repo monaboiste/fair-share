@@ -25,8 +25,8 @@ import fairshare.infrastructure.rest.error.RestExceptionHandler
 import fairshare.infrastructure.rest.groups.ChangeSettlementCurrencyController
 import fairshare.infrastructure.rest.groups.GetGroupController
 import fairshare.infrastructure.rest.groups.GroupIdConverter
+import fairshare.infrastructure.rest.groups.INITIAL_GROUP_TAG
 import fairshare.infrastructure.rest.groups.expectGroupSnapshot
-import fairshare.infrastructure.rest.groups.initialGroupTag
 import io.kotest.core.spec.style.ExpectSpec
 import io.kotest.datatest.withData
 import io.kotest.engine.spec.tempdir
@@ -134,7 +134,7 @@ class SqliteChangeSettlementCurrencyTest :
                 },
             )
 
-            val response = api.change(groupId, initialGroupTag(groupId.value), "EUR")
+            val response = api.change(groupId, INITIAL_GROUP_TAG, "EUR")
 
             response.status shouldBe 500
             response.expectProblemType("internal-error")
@@ -158,7 +158,7 @@ class SqliteChangeSettlementCurrencyTest :
                 ) shouldBe AppendResult.Appended(StreamRevision(2))
             }
 
-            val response = writer.mvc().change(groupId, initialGroupTag(groupId.value), "EUR")
+            val response = writer.mvc().change(groupId, INITIAL_GROUP_TAG, "EUR")
 
             response.status shouldBe 500
             response.expectProblemType("internal-error")
@@ -173,7 +173,7 @@ class SqliteChangeSettlementCurrencyTest :
             val probe = JdbcTransactionProbe(database.dataSource, afterCommitFailure = lostAcknowledgement)
             val writer = GroupApiFixture(database, probe)
 
-            val response = writer.mvc().change(groupId, initialGroupTag(groupId.value), "CHF")
+            val response = writer.mvc().change(groupId, INITIAL_GROUP_TAG, "CHF")
 
             response.status shouldBe 500
             response.expectProblemType("internal-error")

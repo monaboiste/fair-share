@@ -79,7 +79,7 @@ class GetGroupMvcTest : BehaviorSpec() {
                 then("the Group representation and its initial ETag are returned with private revalidation") {
                     location shouldBe "/groups/$groupId"
                     response.andExpect { status { isOk() } }
-                        .expectInitialGroupTag(groupId)
+                        .expectInitialGroupTag()
                         .expectPrivateRevalidation()
                         .expectGroupSnapshot(groupId, "Weekend trip", "PLN")
                 }
@@ -184,27 +184,29 @@ class GetGroupMvcTest : BehaviorSpec() {
             }
         }
 
-        given("a structurally valid but unsupported currency and an invalid path") {
+        given("a valid Group path and an unsupported precondition") {
+            val location = "/groups/${UUID.randomUUID()}"
             val body = """{"settlementCurrency":"ZZZ"}"""
-            val canonicalTag = initialGroupTag(UUID.randomUUID().toString())
 
             withData(
                 nameFn = { it.first },
                 "blank" to listOf(""),
                 "wildcard" to listOf("*"),
-                "weak" to listOf("W/$canonicalTag"),
-                "unsupported version" to listOf(canonicalTag.replace("g2.", "g1.")),
-                "list" to listOf("$canonicalTag, $canonicalTag"),
-                "duplicate lines" to listOf(canonicalTag, canonicalTag),
+                "weak" to listOf("W/$INITIAL_GROUP_TAG"),
+                "list" to listOf("$INITIAL_GROUP_TAG, $INITIAL_GROUP_TAG"),
+                "duplicate lines" to listOf(INITIAL_GROUP_TAG, INITIAL_GROUP_TAG),
             ) { (_, headers) ->
-                requestCurrency("/groups/not-a-group", body, *headers.toTypedArray())
-                    .expectProblem(400, "invalid-request")
+                requestCurrency(location, body, *headers.toTypedArray()).expectProblem(400, "invalid-request")
             }
+        }
+
+        given("a structurally valid but unsupported currency and an invalid path") {
+            val body = """{"settlementCurrency":"ZZZ"}"""
 
             `when`("the caller supplies a supported strong Group validator") {
-                val response = requestCurrency("/groups/not-a-group", body, canonicalTag)
+                val response = requestCurrency("/groups/not-a-group", body, INITIAL_GROUP_TAG)
 
-                then("intrinsic validation reports the currency before the path or tag scope") {
+                then("intrinsic validation reports the currency before the invalid path") {
                     response.expectProblem(422, "invalid-group")
                         .expectFieldError("#/settlementCurrency", "error.validation.unsupported-currency")
                         .andExpect { jsonPath("$.errors[0].detail") { value("The currency is not supported.") } }
@@ -212,31 +214,43 @@ class GetGroupMvcTest : BehaviorSpec() {
             }
         }
 
-        given("valid change inputs and a tag scoped to a different Group at revision one") {
-            val foreignTag = initialGroupTag(UUID.randomUUID().toString())
+        given("valid change inputs and the initial Group validator") {
             val body = """{"settlementCurrency":"EUR"}"""
 
             withData(nameFn = { it.key }, invalidIdentifiers().entries) { (_, path) ->
-                requestCurrency("/groups/$path", body, foreignTag).expectGroupNotFound()
+                requestCurrency("/groups/$path", body, INITIAL_GROUP_TAG).expectGroupNotFound()
             }
 
             `when`("the addressed Group does not exist") {
-                val missing = UUID.randomUUID().toString()
-                val wrongScope = requestCurrency("/groups/$missing", body, foreignTag)
-                val rightScope = requestCurrency("/groups/$missing", body, initialGroupTag(missing))
+                val response = requestCurrency("/groups/${UUID.randomUUID()}", body, INITIAL_GROUP_TAG)
 
-                then("tag scope is checked before looking up the Group") {
-                    wrongScope.expectProblem(412, "group-version-mismatch")
-                    rightScope.expectGroupNotFound()
+                then("the revision alone does not address a Group") {
+                    response.expectGroupNotFound()
                 }
             }
+        }
 
-            `when`("the caller addresses an existing Group at the same numeric revision as the foreign tag") {
-                val location = establishWeekendTrip().getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
-                val response = requestCurrency(location, body, foreignTag)
+        given("two Groups at the same revision") {
+            val first = establishWeekendTrip()
+            val second = establishWeekendTrip()
+            val firstLocation = first.getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
+            val secondLocation = second.getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
+            val firstTag = getCurrentTag(firstLocation)
+            val secondTag = getCurrentTag(secondLocation)
 
-                then("the foreign tag never satisfies the precondition") {
-                    response.expectProblem(412, "group-version-mismatch")
+            `when`("a caller changes the second Group using the shared validator") {
+                changeCurrency(secondLocation, firstTag, "EUR")
+
+                then("only the Group addressed by the URL changes and its old validator becomes stale") {
+                    firstTag shouldBe secondTag
+                    mvc.get(firstLocation)
+                        .expectInitialGroupTag()
+                        .expectGroupSnapshot(first.groupId(), "Weekend trip", "PLN")
+                    mvc.get(secondLocation)
+                        .andExpect { header { string(HttpHeaders.ETAG, "\"g1.2\"") } }
+                        .expectGroupSnapshot(second.groupId(), "Weekend trip", "EUR")
+                    requestCurrency(secondLocation, """{"settlementCurrency":"CHF"}""", firstTag)
+                        .expectProblem(412, "group-version-mismatch")
                 }
             }
         }
@@ -270,26 +284,6 @@ class GetGroupMvcTest : BehaviorSpec() {
 
                 then("the weak match yields a not-modified response with the strong ETag and no body") {
                     response.expectNotModified(tag)
-                }
-            }
-        }
-
-        given("an established Group and the legacy validator for the same revision") {
-            val creation = establishWeekendTrip()
-            val groupId = creation.groupId()
-            val location = creation.getHeader(HttpHeaders.LOCATION).shouldNotBeNull()
-            val legacyTag = initialGroupTag(groupId, version = "g1")
-
-            `when`("the Group is requested with the legacy validator") {
-                val response = mvc.get(location) {
-                    header(HttpHeaders.IF_NONE_MATCH, legacyTag)
-                }
-
-                then("the current representation is returned with its new validator") {
-                    response.andExpect { status { isOk() } }
-                        .expectInitialGroupTag(groupId)
-                        .expectPrivateRevalidation()
-                        .expectGroupSnapshot(groupId, "Weekend trip", "PLN")
                 }
             }
         }

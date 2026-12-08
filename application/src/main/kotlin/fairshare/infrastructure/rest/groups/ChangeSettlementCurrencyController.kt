@@ -1,6 +1,5 @@
 package fairshare.infrastructure.rest.groups
 
-import fairshare.application.groups.GroupVersionMismatchException
 import fairshare.application.groups.commands.ChangeSettlementCurrency
 import fairshare.application.groups.commands.ChangeSettlementCurrencyCommand
 import fairshare.domain.groups.GroupId
@@ -9,7 +8,6 @@ import fairshare.infrastructure.rest.error.model.ProblemType
 import fairshare.infrastructure.rest.groups.api.ChangeSettlementCurrencyApi
 import fairshare.infrastructure.rest.groups.model.ChangeSettlementCurrencyRequest
 import jakarta.validation.Valid
-import jakarta.validation.constraints.NotBlank
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -19,7 +17,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
-import org.springframework.web.context.request.WebRequest
 
 @RestController
 internal class ChangeSettlementCurrencyController(private val changeCurrency: ChangeSettlementCurrency) :
@@ -33,11 +30,11 @@ internal class ChangeSettlementCurrencyController(private val changeCurrency: Ch
     override fun change(
         @Valid @RequestBody request: ChangeSettlementCurrencyRequest,
         @PathVariable("groupId") groupId: GroupId,
-        @NotBlank @RequestHeader(HttpHeaders.IF_MATCH) ifMatch: String,
+        @RequestHeader(HttpHeaders.IF_MATCH) ifMatch: String,
     ) {
-        // TODO: use InvalidInputException?
-        val tag = GroupTagCodec.decode(ifMatch) ?: throw GroupVersionMismatchException(groupId)
+        val revision = GroupTagCodec.decode(ifMatch.trim(' ', '\t'))
+            ?: throw RequestProblemException(ProblemType.INVALID_REQUEST)
         val currency = request.toCurrency()
-        changeCurrency(ChangeSettlementCurrencyCommand(groupId, tag.revision, currency))
+        changeCurrency(ChangeSettlementCurrencyCommand(groupId, revision, currency))
     }
 }
